@@ -1,0 +1,6 @@
+Django
+psycopg2-binary
+django-apscheduler
+python-dotenv
+mozilla-django-oidc
+gunicorn
