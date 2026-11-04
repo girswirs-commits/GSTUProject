@@ -1,0 +1,5 @@
+email,first_name,last_name,role,group_name,password
+ivanov@gstu.by,Иван,Иванов,user,ИТ-31,123
+petrov@gstu.by,Петр,Петров,user,ИТ-32,123
+sidorov@gstu.by,Алексей,Сидоров,user,ИТ-31,123
+smirnov_lab@gstu.by,Дмитрий,Смирнов,admin,Кафедра ИТ,123
