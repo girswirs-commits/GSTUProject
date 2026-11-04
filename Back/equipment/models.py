@@ -1,67 +1,133 @@
-from django.db import models
+"""
+Модели каталога оборудования кафедры и заявок на технику.
+Здесь хранятся:
+1. Category - категории (микроконтроллеры, осциллографы, датчики).
+2. Equipment - конкретные физические приборы с инвентарными номерами.
+3. EquipmentRequest - заявки студентов и преподавателей на закупку или починку.
+"""
 
-# Create your models here.
-
 from django.db import models
+from django.conf import settings
+from django.utils.text import slugify
+
 
 class Category(models.Model):
-    name = models.CharField("Название категории", max_length=100)
-    description = models.TextField("Описание", blank=True)
+    """
+    Категория оборудования (например: 'Микроконтроллеры', 'Сетевое оборудование').
+    """
+    name = models.CharField('Название категории', max_length=100)
+    # slug нужен для красивых и понятных ссылок в браузере (например: /equipment/?category=microcontrollers)
+    slug = models.SlugField('Символьный идентификатор (slug)', max_length=100, unique=True)
 
     class Meta:
-        verbose_name = "Категория оборудования"
-        verbose_name_plural = "Категории оборудования"
+        verbose_name = 'Категория'
+        verbose_name_plural = 'Категории'
+        ordering = ['name']
 
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        # Если slug забыли заполнить, генерируем его автоматически из названия
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
 class Equipment(models.Model):
+    """
+    Конкретная единица техники в лаборатории.
+    У каждой есть уникальный инвентарный номер с наклейки на корпусе.
+    """
     STATUS_CHOICES = [
-        ('available', 'Свободно'),
-        ('issued', 'Выдано'),
-        ('repair', 'На ремонте'),
-        ('blacklisted', 'В чёрном списке'),
+        ('available', 'Доступно'),
+        ('maintenance', 'На обслуживании / ремонте'),
+        ('written_off', 'Списано'),
     ]
 
-    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='items', verbose_name="Категория")
-    name = models.CharField("Название оборудования", max_length=200)
-    inventory_number = models.CharField("Инвентарный номер", max_length=50, unique=True, null=True, blank=True)
-    is_manual = models.BooleanField("Методичка / Количественный учёт", default=False)
-    total_quantity = models.PositiveIntegerField("Общее количество", default=1)
-    available_quantity = models.PositiveIntegerField("Доступно штук", default=1)
-    status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='available')
-    description = models.TextField("Описание", blank=True)
+    name = models.CharField('Наименование оборудования', max_length=200)
+    # Инвентарный номер обязательно уникальный, по нему лаборант находит прибор
+    inventory_number = models.CharField('Инвентарный номер', max_length=50, unique=True, db_index=True)
+    # Привязка к категории (защищаем от случайного удаления категории, если в ней есть приборы)
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name='equipment',
+        verbose_name='Категория'
+    )
+    description = models.TextField('Технические характеристики и комплектация', blank=True)
+    # Текущее состояние: можно ли брать прямо сейчас или прибор сломан/списан
+    status = models.CharField(
+        'Состояние единицы',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='available'
+    )
+    # Флаг видимости в каталоге (можно скрыть прибор, не удаляя из базы)
+    is_active = models.BooleanField(
+        'Доступно для отображения в каталоге',
+        default=True
+    )
 
     class Meta:
-        verbose_name = "Единица оборудования"
-        verbose_name_plural = "Каталог оборудования"
+        verbose_name = 'Единица оборудования'
+        verbose_name_plural = 'Оборудование'
+        ordering = ['category', 'name']
 
     def __str__(self):
-        if self.is_manual:
-            return f"{self.name} (остаток: {self.available_quantity}/{self.total_quantity})"
-        return f"{self.name} [{self.inventory_number or 'Без инв. №'}] - {self.get_status_display()}"
+        return f"{self.name} [#{self.inventory_number}]"
+
+    # Свойство-проверка: свободно ли оборудование для бронирования
+    @property
+    def is_available(self):
+        return self.status == 'available' and self.is_active
 
 
 class EquipmentRequest(models.Model):
-    """Форма запроса нового/недостающего оборудования от студентов"""
-    PRIORITY_CHOICES = [
-        ('lab', 'Для лабораторной работы'),
-        ('diploma', 'Для дипломной работы'),
-        ('coursework', 'Для курсового проекта'),
-        ('other', 'Другое'),
+    """
+    Заявка от студента или сотрудника:
+    - либо на покупку нового оборудования для лабораторной работы;
+    - либо на ремонт прибора, если он сгорел или сломался.
+    """
+    TYPE_CHOICES = [
+        ('purchase', 'Закупка нового'),
+        ('repair', 'Ремонт существующего'),
     ]
 
-    title = models.CharField("Название/Модель оборудования", max_length=250)
-    quantity = models.PositiveIntegerField("Количество (шт.)", default=1)
-    purpose = models.CharField("Цель / Приоритет", max_length=30, choices=PRIORITY_CHOICES)
-    full_name = models.CharField("ФИО студента", max_length=150)
-    group_name = models.CharField("Номер группы", max_length=30)
-    created_at = models.DateTimeField("Дата подачи", auto_now_add=True)
-    is_processed = models.BooleanField("Обработано лаборантом", default=False)
+    STATUS_CHOICES = [
+        ('pending', 'На рассмотрении'),
+        ('approved', 'Одобрено'),
+        ('rejected', 'Отклонено'),
+        ('completed', 'Выполнено'),
+    ]
+
+    # Автор заявки (кто просит закупку или сообщает о поломке)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='equipment_requests',
+        verbose_name='Автор заявки'
+    )
+    request_type = models.CharField(
+        'Тип заявки',
+        max_length=20,
+        choices=TYPE_CHOICES,
+        default='purchase'
+    )
+    title = models.CharField('Наименование прибора или узла', max_length=200)
+    description = models.TextField('Обоснование необходимости или описание поломки')
+    status = models.CharField(
+        'Статус заявки',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    created_at = models.DateTimeField('Дата и время создания', auto_now_add=True)
 
     class Meta:
-        verbose_name = "Запрос нового оборудования"
-        verbose_name_plural = "Запросы нового оборудования"
+        verbose_name = 'Заявка на оборудование'
+        verbose_name_plural = 'Заявки на оборудование'
+        ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.title} ({self.quantity} шт.) — {self.full_name} ({self.group_name})"
+        return f"Заявка #{self.id} ({self.get_request_type_display()}): {self.title}"
