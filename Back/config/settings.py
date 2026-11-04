@@ -1,34 +1,64 @@
+"""
+Главный файл настроек проекта Django.
+Здесь подключены все приложения (каталог, бронирование, кейклок),
+настроена база данных PostgreSQL и параметры авторизации через Keycloak SSO.
+"""
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
 
+# Определяем базовую папку проекта (это папка Back)
 BASE_DIR = Path(__file__).resolve().parent.parent
-PROJECT_ROOT = BASE_DIR.parent
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-gstu-reserv-key-change-in-prod')
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
-ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '*').split(',')
+# Подгружаем переменные из .env файла (сначала смотрим в корне, если нет - в Back)
+env_file = BASE_DIR.parent / '.env'
+if env_file.exists():
+    load_dotenv(env_file)
+else:
+    load_dotenv(BASE_DIR / '.env')
 
+# Секретный ключ для подписи сессий и кук (в проде обязательно менять)
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-gstu-project-secret-key-change-in-production-12345'
+)
+
+# Режим отладки: True для разработки, чтобы видеть ошибки, False для продакшна
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('true', '1', 'yes')
+
+# Разрешенные хосты (откуда можно слать запросы к сайту)
+allowed_hosts_env = os.environ.get('ALLOWED_HOSTS', '*')
+if allowed_hosts_env == '*':
+    ALLOWED_HOSTS = ['*']
+else:
+    ALLOWED_HOSTS = [h.strip() for h in allowed_hosts_env.split(',') if h.strip()]
+
+# Список установленных приложений
 INSTALLED_APPS = [
+    # Стандартные приложения джанго (админка, сессии, статика)
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.postgres',
-    
+    'django.contrib.postgres',  # нужно для работы с расширением btree_gist
+
     # Сторонние библиотеки
-    'django_apscheduler',
-    'mozilla_django_oidc',
-    
-    # Приложения проекта
-    'accounts',
-    'equipment',
-    'bookings',
-    'notifications',
+    'django_apscheduler',       # планировщик задач по расписанию
+    'mozilla_django_oidc',      # вход через OpenID Connect (Keycloak)
+
+    # Наши приложения проекта
+    'accounts.apps.AccountsConfig',          # профили пользователей и роли
+    'equipment.apps.EquipmentConfig',        # оборудование, категории, заявки
+    'bookings.apps.BookingsConfig',          # учет бронирования и защита от накладок
+    'notifications.apps.NotificationsConfig',# автоотмена неявок и автоблокировка
+    'keycloak_sync.apps.KeycloakSyncConfig',  # интеграция с Keycloak REST API
+    'csv_import.apps.CsvImportConfig',       # загрузка пользователей пачками из CSV
 ]
 
+# Промежуточные слои (middleware): обработка безопасности, сессий и CSRF
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -37,79 +67,124 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'mozilla_django_oidc.middleware.SessionRefresh',
+    'mozilla_django_oidc.middleware.SessionRefresh',  # держит OIDC сессию свежей
 ]
 
+# Главный файл с маршрутами сайта
 ROOT_URLCONF = 'config.urls'
 
-# Подключение фронтенд шаблонов и статики из папки Front/
+# Настройка путей к HTML-шаблонам (лежат в папке Front/templates)
+FRONT_DIR = BASE_DIR.parent / 'Front'
+template_dirs = []
+if (FRONT_DIR / 'templates').exists():
+    template_dirs.append(FRONT_DIR / 'templates')
+template_dirs.append(BASE_DIR / 'templates')
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [PROJECT_ROOT / 'Front' / 'templates'],
+        'DIRS': template_dirs,
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
+                # Стандартные контексты джанго
                 'django.template.context_processors.debug',
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                # Наш контекст: прокидывает флаги админа и блокировки во все шаблоны
+                'accounts.context_processors.auth_roles',
             ],
         },
     },
 ]
 
 WSGI_APPLICATION = 'config.wsgi.application'
+ASGI_APPLICATION = 'config.asgi.application'
 
-# Загружаем переменные из .env файла
-load_dotenv()
+# Говорим Django использовать нашу кастомную модель пользователя с уникальным email
+AUTH_USER_MODEL = 'accounts.User'
+
+# Подключение к базе данных PostgreSQL 16
+db_host = os.environ.get('POSTGRES_HOST', 'localhost')
+db_name = os.environ.get('POSTGRES_DB', 'gstu_db')
+db_user = os.environ.get('POSTGRES_USER', 'gstu_user')
+db_password = os.environ.get('POSTGRES_PASSWORD', 'gstu_password')
+db_port = os.environ.get('POSTGRES_PORT', '5432')
 
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('POSTGRES_DB', 'gstu_db'),
-        'USER': os.getenv('POSTGRES_USER', 'gstu_user'),
-        'PASSWORD': os.getenv('POSTGRES_PASSWORD', 'gstu_pass'),
-        # Если запущено локально — подключаемся к localhost, если в Docker — к 'db'
-        'HOST': os.getenv('POSTGRES_HOST', 'localhost'),
-        'PORT': os.getenv('POSTGRES_PORT', '5432'),
+        'NAME': db_name,
+        'USER': db_user,
+        'PASSWORD': db_password,
+        'HOST': db_host,
+        'PORT': db_port,
     }
 }
 
+# Бэкенды входа: сначала пробуем через Keycloak OIDC, если нет - обычный джанговский
+AUTHENTICATION_BACKENDS = (
+    'accounts.backends.KeycloakOIDCAuthenticationBackend',
+    'django.contrib.auth.backends.ModelBackend',
+)
+
+# Настройки Keycloak и OpenID Connect
+# Внешний урл видит браузер (localhost), внутренний - контейнер Django (keycloak:8080)
+KEYCLOAK_SERVER_URL = os.environ.get('KEYCLOAK_SERVER_URL', 'http://localhost:8080/').rstrip('/')
+KEYCLOAK_INTERNAL_URL = os.environ.get('KEYCLOAK_INTERNAL_URL', KEYCLOAK_SERVER_URL).rstrip('/')
+KEYCLOAK_REALM = os.environ.get('KEYCLOAK_REALM', 'gstu')
+KEYCLOAK_URL = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}"
+
+OIDC_RP_CLIENT_ID = os.environ.get('OIDC_RP_CLIENT_ID', 'gstu-app')
+OIDC_RP_CLIENT_SECRET = os.environ.get('OIDC_RP_CLIENT_SECRET', 'gstu-secret')
+OIDC_RP_SIGN_ALGO = 'RS256'  # криптографический алгоритм подписи токенов
+
+# Адреса эндпоинтов авторизации, выдачи токенов и выхода
+OIDC_OP_AUTHORIZATION_ENDPOINT = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/auth"
+OIDC_OP_TOKEN_ENDPOINT = f"{KEYCLOAK_INTERNAL_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token"
+OIDC_OP_USER_ENDPOINT = f"{KEYCLOAK_INTERNAL_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/userinfo"
+OIDC_OP_JWKS_ENDPOINT = f"{KEYCLOAK_INTERNAL_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/certs"
+OIDC_OP_LOGOUT_ENDPOINT = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/logout"
+
+# Сохраняем токены в сессии пользователя
+OIDC_STORE_ACCESS_TOKEN = True
+OIDC_STORE_ID_TOKEN = True
+OIDC_VERIFY_SSL = False  # для локальной разработки отключаем строгую проверку SSL
+
+# Данные админа Keycloak для работы со служебным REST API (создание пользователей)
+KEYCLOAK_ADMIN_USER = os.environ.get('KEYCLOAK_ADMIN_USER', 'admin')
+KEYCLOAK_ADMIN_PASSWORD = os.environ.get('KEYCLOAK_ADMIN_PASSWORD', 'admin')
+
+# Куда перекидывать пользователя при входе и выходе
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/'
+
+# Проверки сложности паролей
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 6}},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
+# Язык и часовой пояс (ГГТУ им. П.О. Сухого находится в Гомеле -> Europe/Minsk)
 LANGUAGE_CODE = 'ru-ru'
 TIME_ZONE = 'Europe/Minsk'
 USE_I18N = True
 USE_TZ = True
 
+# Статические файлы (наши CSS, JS скрипты)
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [PROJECT_ROOT / 'Front' / 'static']
+static_dirs = []
+if (FRONT_DIR / 'static').exists():
+    static_dirs.append(FRONT_DIR / 'static')
+STATICFILES_DIRS = static_dirs
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Keycloak / OIDC Settings
-AUTHENTICATION_BACKENDS = (
-    'mozilla_django_oidc.auth.OIDCAuthenticationBackend',
-    'django.contrib.auth.backends.ModelBackend',
-)
-
-OIDC_RP_CLIENT_ID = os.getenv('OIDC_RP_CLIENT_ID', 'gstu-app')
-OIDC_RP_CLIENT_SECRET = os.getenv('OIDC_RP_CLIENT_SECRET', 'secret')
-KEYCLOAK_URL = os.getenv('KEYCLOAK_URL', 'http://localhost:8080/realms/gstu')
-OIDC_OP_AUTHORIZATION_ENDPOINT = f"{KEYCLOAK_URL}/protocol/openid-connect/auth"
-OIDC_OP_TOKEN_ENDPOINT = f"{KEYCLOAK_URL}/protocol/openid-connect/token"
-OIDC_OP_USER_ENDPOINT = f"{KEYCLOAK_URL}/protocol/openid-connect/userinfo"
-OIDC_OP_JWKS_ENDPOINT = f"{KEYCLOAK_URL}/protocol/openid-connect/certs"
-
-LOGIN_URL = 'oidc_authentication_init'
-LOGIN_REDIRECT_URL = '/'
-LOGOUT_REDIRECT_URL = '/'
-
-# Настройки отправки писем
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Настройки для планировщика задач APScheduler
 APSCHEDULER_DATETIME_FORMAT = "N j, Y, f:s a"
+APSCHEDULER_RUN_NOW_TIMEOUT = 25

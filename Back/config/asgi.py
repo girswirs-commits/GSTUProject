@@ -1,16 +1,13 @@
 """
-ASGI config for config project.
-
-It exposes the ASGI callable as a module-level variable named ``application``.
-
-For more information on this file, see
-https://docs.djangoproject.com/en/6.1/howto/deployment/asgi/
+Точка входа для асинхронных ASGI серверов (например, Uvicorn/Daphne).
+Нужна, если в проекте будут асинхронные задачи или веб-сокеты.
 """
 
 import os
-
 from django.core.asgi import get_asgi_application
 
+# Указываем путь к настройкам
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
+# Инициализируем ASGI приложение
 application = get_asgi_application()
