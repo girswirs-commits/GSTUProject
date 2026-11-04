@@ -1,0 +1,96 @@
+# Конфигурация запуска всей системы одной командой через Docker Compose.
+# Здесь описаны три взаимосвязанных контейнера:
+# 1. db - база данных PostgreSQL 16 (с преднастроенным расширением btree_gist)
+# 2. keycloak - сервер централизованной аутентификации Keycloak 26.x
+# 3. web - веб-приложение Django с нашим сайтом кафедры
+
+services:
+  # Сервис 1: База данных PostgreSQL 16
+  db:
+    image: postgres:16-alpine
+    container_name: gstu_postgres
+    restart: unless-stopped
+    environment:
+      # Главный системный пользователь PostgreSQL для первого входа
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      # Постоянное хранилище на диске, чтобы данные не стирались при перезапуске
+      - postgres_data:/var/lib/postgresql/data
+      # Скрипт инициализации: создает отдельные базы gstu_db и keycloak_db, включает btree_gist
+      - ./init-scripts/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      # Проверка здоровья базы, чтобы Django не стартовал раньше времени
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Сервис 2: Сервер аутентификации Keycloak 26.x
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: gstu_keycloak
+    restart: unless-stopped
+    # Режим разработки + автоматический импорт готового реалма 'gstu' при старте
+    command: start-dev --import-realm
+    environment:
+      # Логин и пароль суперпользователя для входа в панель Keycloak
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      # Подключение Keycloak к своей изолированной базе данных keycloak_db
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak_db
+      KC_DB_USERNAME: keycloak_user
+      KC_DB_PASSWORD: keycloak_password
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /
+      # Настройки хоста, чтобы токены для localhost нормально принимались в Docker-сети
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      # Монтируем готовый файл с настройками реалма, ролей и тестовых пользователей
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Сервис 3: Наше веб-приложение Django
+  web:
+    container_name: gstu_django
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Back/Dockerfile
+    # Последовательность при запуске контейнера:
+    # 1. Ждем, пока проснется база PostgreSQL
+    # 2. Накатываем миграции (таблицы, ограничения)
+    # 3. Заполняем тестовые данные (пользователи, каталог оборудования)
+    # 4. Стартуем веб-сервер
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             python manage.py migrate &&
+             python manage.py init_data &&
+             python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # Пробрасываем папки проекта с хоста внутрь контейнера,
+      # чтобы любые изменения в файлах сразу подхватывались без пересборки
+      - ./Back:/app/Back
+      - ./Front:/app/Front
+    depends_on:
+      db:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+volumes:
+  # Именованный том для сохранения данных базы
+  postgres_data:
