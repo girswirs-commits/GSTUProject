@@ -64,7 +64,7 @@ def download_sample_csv(request):
     content = "email,first_name,last_name,role,group_name,password\n" \
               "ivanov@gstu.by,Иван,Иванов,user,ИТ-31,secret123\n" \
               "petrov@gstu.by,Петр,Петров,user,ИТ-32,pass456\n" \
-              "admin_lab@gstu.by,Сергей,Лаборантов,admin,Кафедра ИТ,AdminSecure789\n"
+              "admin_lab@gstu.by,Сергей,Кузнецов,admin,Кафедра ИТ,AdminSecure789\n"
 
     # Отдаем файл на скачивание браузеру
     response = HttpResponse(content, content_type='text/csv; charset=utf-8')

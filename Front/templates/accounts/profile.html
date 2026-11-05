@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Личный кабинет — {{ user.email }}{% endblock %}
+{% block title %}Личный кабинет — {{ user.get_full_name|default:user.email }}{% endblock %}
 
 {% block content %}
 <div class="card">

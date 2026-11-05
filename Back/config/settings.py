@@ -67,7 +67,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'mozilla_django_oidc.middleware.SessionRefresh',  # держит OIDC сессию свежей
+    'accounts.middleware.DisableClientSideCacheMiddleware',  # защита от показа устаревших данных из кеша после выхода
 ]
 
 # Главный файл с маршрутами сайта
@@ -152,12 +152,16 @@ OIDC_STORE_ACCESS_TOKEN = True
 OIDC_STORE_ID_TOKEN = True
 OIDC_VERIFY_SSL = False  # для локальной разработки отключаем строгую проверку SSL
 
+OIDC_RP_SCOPES = 'openid email profile'
+OIDC_CALLBACK_CLASS = 'accounts.views.CustomOIDCCallbackView'
+OIDC_AUTHENTICATE_CLASS = 'accounts.views.CustomOIDCAuthenticateView'
+
 # Данные админа Keycloak для работы со служебным REST API (создание пользователей)
 KEYCLOAK_ADMIN_USER = os.environ.get('KEYCLOAK_ADMIN_USER', 'admin')
 KEYCLOAK_ADMIN_PASSWORD = os.environ.get('KEYCLOAK_ADMIN_PASSWORD', 'admin')
 
 # Куда перекидывать пользователя при входе и выходе
-LOGIN_URL = 'login'
+LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
 

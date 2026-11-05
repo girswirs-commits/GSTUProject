@@ -7,10 +7,17 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.shortcuts import redirect
+from accounts.views import CustomOIDCCallbackView, CustomOIDCAuthenticateView
 
 urlpatterns = [
     # Стандартная административная панель Django
     path('admin/', admin.site.urls),
+
+    # Безопасный кастомный коллбэк OIDC (защита от F5 и повторных переходов с возвратом на previous page)
+    path('oidc/callback/', CustomOIDCCallbackView.as_view(), name='oidc_authentication_callback'),
+
+    # Защищенная инициализация OIDC (не пускает авторизованных пользователей в Keycloak)
+    path('oidc/authenticate/', CustomOIDCAuthenticateView.as_view(), name='oidc_authentication_init'),
 
     # Служебные адреса библиотеки OIDC (для приема коллбэков от Keycloak)
     path('oidc/', include('mozilla_django_oidc.urls')),
@@ -26,6 +33,7 @@ urlpatterns = [
 
     # Страница массовой загрузки студентов через CSV
     path('csv-import/', include('csv_import.urls')),
+    path('csv/upload/', lambda request: redirect('csv_import:upload'), name='csv_upload_alias'),
 
     # Если пользователь заходит просто на главную страницу '/', сразу перекидываем в каталог
     path('', lambda request: redirect('equipment:list'), name='home'),
