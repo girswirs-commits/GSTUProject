@@ -3,7 +3,8 @@
   "displayName": "GSTU Project - ИТ Кафедра",
   "enabled": true,
   "sslRequired": "none",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
@@ -105,45 +106,15 @@
             "jsonType.label": "String"
           }
         }
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
       ]
     }
   ],
-  "users": [
-    {
-      "username": "admin@gstu.by",
-      "email": "admin@gstu.by",
-      "firstName": "Иван",
-      "lastName": "Администраторов",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "value": "admin",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "admin"
-      ]
-    },
-    {
-      "username": "student@gstu.by",
-      "email": "student@gstu.by",
-      "firstName": "Петр",
-      "lastName": "Студентов",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "value": "student",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "user"
-      ]
-    }
-  ]
+  "users": []
 }

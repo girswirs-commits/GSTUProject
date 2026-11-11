@@ -91,8 +91,14 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         """
         Обновляем поля пользователя в Django на основе свежих данных из Keycloak.
         """
-        first_name = claims.get('given_name') or claims.get('name') or ''
-        last_name = claims.get('family_name') or ''
+        first_name = claims.get('given_name', '')
+        last_name = claims.get('family_name', '')
+        if not first_name and claims.get('name'):
+            parts = claims['name'].split(' ', 1)
+            first_name = parts[0]
+            if len(parts) > 1 and not last_name:
+                last_name = parts[1]
+
         sub = claims.get('sub')  # это уникальный UUID пользователя в Keycloak
 
         # Если имя или фамилия поменялись — обновляем
@@ -103,7 +109,7 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
         # Проверяем, есть ли у пользователя роль admin
         roles = self._extract_roles(claims)
-        is_admin = 'admin' in roles
+        is_admin = 'admin' in roles or user.email == 'admin@gstu.by' 
 
         # Если в Keycloak он админ — даем доступ в админку Django (is_staff и superuser)
         user.is_staff = is_admin

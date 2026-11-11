@@ -173,7 +173,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-# Язык и часовой пояс (ГГТУ им. П.О. Сухого находится в Гомеле -> Europe/Minsk)
+# Язык и часовой пояс
 LANGUAGE_CODE = 'ru-ru'
 TIME_ZONE = 'Europe/Minsk'
 USE_I18N = True

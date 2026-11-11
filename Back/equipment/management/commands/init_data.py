@@ -2,62 +2,22 @@
 Команда первоначального заполнения базы данных тестовыми данными:
 'python manage.py init_data'.
 Она выполняется автоматически при старте Docker, чтобы сайт не был пустым.
-Создает двух пользователей (админа и студента), основные категории и реалистичное
+Создает основные категории и реалистичное
 оборудование лаборатории кафедры (платы STM32, одноплатники Raspberry Pi, осциллографы и т.д.).
 """
 
 from django.core.management.base import BaseCommand
-from django.contrib.auth import get_user_model
 from equipment.models import Category, Equipment
 
-User = get_user_model()
-
-
 class Command(BaseCommand):
-    help = 'Инициализирует тестовые данные (пользователи, категории, оборудование кафедры)'
+    help = 'Инициализирует демонстрационные данные (категории и оборудование кафедры)'
 
     def handle(self, *args, **options):
         self.stdout.write("Проверка и инициализация демонстрационных данных...")
 
         # ------------------------------------------------------------------
-        # 1. Создаем начальных пользователей, если их еще нет в базе
-        # ------------------------------------------------------------------
-        admin_user, created_admin = User.objects.get_or_create(
-            email='admin@gstu.by',
-            defaults={
-                'username': 'admin@gstu.by',
-                'first_name': 'Иван',
-                'last_name': 'Администраторов',
-                'is_staff': True,
-                'is_superuser': True,
-            }
-        )
-        if created_admin:
-            admin_user.set_password('admin')
-            admin_user.save()
-            admin_user.profile.role = 'admin'
-            admin_user.profile.group_name = 'Кафедра ИТ'
-            admin_user.profile.save()
-            self.stdout.write(self.style.SUCCESS("✓ Создан пользователь-администратор: admin@gstu.by (пароль: admin)"))
+        # 1. Создаем категории приборов
 
-        student_user, created_student = User.objects.get_or_create(
-            email='student@gstu.by',
-            defaults={
-                'username': 'student@gstu.by',
-                'first_name': 'Петр',
-                'last_name': 'Студентов',
-            }
-        )
-        if created_student:
-            student_user.set_password('student')
-            student_user.save()
-            student_user.profile.role = 'user'
-            student_user.profile.group_name = 'ИТ-31'
-            student_user.profile.save()
-            self.stdout.write(self.style.SUCCESS("✓ Создан тестовый студент: student@gstu.by (пароль: student123)"))
-
-        # ------------------------------------------------------------------
-        # 2. Создаем категории приборов
         # ------------------------------------------------------------------
         categories_data = [
             ('Микроконтроллеры и платы', 'microcontrollers'),
@@ -72,7 +32,7 @@ class Command(BaseCommand):
             cat_objs[slug] = cat
 
         # ------------------------------------------------------------------
-        # 3. Добавляем реальное оборудование лаборатории
+        # 2. Добавляем реальное оборудование лаборатории
         # ------------------------------------------------------------------
         equipment_data = [
             (
