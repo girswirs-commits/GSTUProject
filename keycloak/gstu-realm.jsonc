@@ -1,0 +1,159 @@
+{
+  // Один Django-монолит с HTML, админкой и CSV. Роли сохранены из README.
+  "realm": "gstu",
+  "displayName": "GSTU - учёт оборудования",
+  "enabled": true,
+  "sslRequired": "${REALM_SSL_REQUIRED}",
+  // Учётные записи создаются через CSV. Для сброса по email сначала нужен SMTP.
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "passwordPolicy": "length(12) and notUsername(undefined)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "user",
+        "description": "Пользователь: каталог и свои брони"
+      },
+      {
+        "name": "admin",
+        "description": "Администратор учёта оборудования"
+      }
+    ]
+  },
+  // Две регистрации одного Django: browser flow и ограниченный service account.
+  // Bearer API в проекте нет, отдельный audience client не нужен.
+  "clients": [
+    {
+      // Code + PKCE S256, точные callback/logout. Пароль вводится только в Keycloak.
+      "clientId": "gstu-app",
+      "name": "Django: серверный вход OIDC",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_RP_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "${APP_ORIGIN}/oidc/callback/"
+      ],
+      "webOrigins": [
+        "${APP_ORIGIN}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${APP_ORIGIN}/"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles"
+      ],
+      "protocolMappers": [
+        {
+          "name": "application roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      // Только client_credentials. Права на пользователей, без управления realm.
+      "clientId": "gstu-provisioner",
+      "name": "Django: создание пользователей через Admin API",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "gstu-app",
+      "roles": [
+        "user",
+        "admin"
+      ]
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "gstu-provisioner",
+        "roles": [
+          "manage-users",
+          "query-users",
+          "view-realm"
+        ]
+      }
+    ]
+  },
+  // Первый admin приложения обязан сменить временный пароль. Это не master admin.
+  "users": [
+    {
+      "username": "${APP_ADMIN_EMAIL}",
+      "email": "${APP_ADMIN_EMAIL}",
+      "firstName": "Администратор",
+      "lastName": "Кафедры",
+      "enabled": true,
+      "emailVerified": false,
+      "realmRoles": [
+        "admin"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${APP_ADMIN_PASSWORD}",
+          "temporary": true
+        }
+      ]
+    },
+    {
+      "username": "service-account-gstu-provisioner",
+      "enabled": true,
+      "serviceAccountClientId": "gstu-provisioner",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-realm"
+        ]
+      }
+    }
+  ]
+}

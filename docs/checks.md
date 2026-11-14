@@ -165,3 +165,28 @@ docker compose run --rm web python manage.py bind_keycloak_user --email person@e
 Admin API. Уже связанный профиль не перепривязывается. Другому профилю нельзя
 назначить занятый UUID. Это контролируемый перенос существующих пользователей,
 а не поиск по email при каждом входе. Локальные User.id сохраняются.
+
+## Образ Keycloak
+
+```text
+docker build -f keycloak/Dockerfile -t gstu-keycloak:26.8.1 .
+```
+
+Исходник keycloak/gstu-realm.jsonc содержит комментарии отдельными строками //.
+Dockerfile преобразует его в JSON и собирает оптимизированный Keycloak 26.8.1.
+В образ включены только шаблоны ${...}, секреты подставляет Keycloak при запуске.
+entrypoint проверяет непустые секреты и допустимый формат подстановки.
+Роли приложения user/admin, browser client gstu-app, service client gstu-provisioner.
+Саморегистрация и password grant выключены, browser flow требует PKCE S256.
+Callback APP_ORIGIN/oidc/callback/ и logout APP_ORIGIN/ заданы точно.
+
+Старый realm-export.json и исходный Compose пока сохранены для действующих
+установок. Новый образ будет подключён следующим инфраструктурным блоком.
+Импорт не перезаписывает существующий realm. Для действующего стенда нужен
+отдельный план изменения clients/roles и сохранение UUID, без удаления БД.
+
+На изолированном project проверены сборка, импорт gstu, client_credentials,
+запрет служебному клиенту менять realm (403), bootstrap_admin --apply,
+вход по email с обязательной сменой первого пароля, настоящий Code + PKCE,
+криптографическая проверка ID token в Django и доступ к /admin/ и CSV через
+Django session. После POST + CSRF logout локальные закрытые страницы требуют входа.
