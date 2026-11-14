@@ -1,9 +1,4 @@
-"""
-Кастомный бэкенд аутентификации через OpenID Connect (Keycloak).
-Этот файл отвечает за магию единого входа (SSO):
-когда человек логинится в Keycloak, этот код создает или обновляет
-пользователя в Django, подтягивает его имя, фамилию, группу и роли (admin/user).
-"""
+"""Проверка OIDC ID token и обновление ранее связанного Django-пользователя."""
 
 import logging
 from uuid import UUID
@@ -25,27 +20,74 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
     Связывает входящие OIDC токены с моделями User и UserProfile.
     """
 
-    def get_userinfo(self, access_token, id_token, payload):
-        """
-        Получаем информацию о вошедшем пользователе.
-        Сначала стучимся на эндпоинт /userinfo в Keycloak.
-        Если вдруг запрос не прошел (например, из-за несовпадения имен хостов в докере),
-        не падаем с ошибкой, а берем уже проверенные данные прямо из payload id_token.
-        """
-        user_info = {}
+    def _verify_jws(self, token, key):
+        # mozilla-django-oidc 5.0.2 не проверяет audience и issuer сама.
+        import jwt
         try:
-            user_info = super().get_userinfo(access_token, id_token, payload)
-        except Exception as exc:
-            logger.warning(
-                f"Не удалось достучаться до userinfo ({exc}). "
-                f"Спокойно берем данные из верифицированного id_token."
+            if jwt.get_unverified_header(token).get('alg') != 'RS256':
+                raise SuspiciousOperation('Недопустимый алгоритм ID token.')
+            claims = jwt.decode(
+                token, key, algorithms=['RS256'],
+                issuer=settings.OIDC_OP_ISSUER,
+                audience=self.OIDC_RP_CLIENT_ID,
+                options={'require': ['iss', 'aud', 'exp', 'iat', 'sub', 'nonce']},
             )
+            UUID(claims['sub'])
+            audiences = claims['aud']
+            if (isinstance(audiences, list) and len(audiences) > 1) or 'azp' in claims:
+                if claims.get('azp') != self.OIDC_RP_CLIENT_ID:
+                    raise SuspiciousOperation('Недопустимый authorized party ID token.')
+            return claims
+        except (jwt.PyJWTError, ValueError, TypeError, AttributeError) as exc:
+            raise SuspiciousOperation('ID token не прошёл проверку.') from exc
 
-        # Собираем все полезные данные воедино
-        combined = dict(payload) if payload else {}
-        if isinstance(user_info, dict):
-            combined.update(user_info)
-        return combined
+    def get_payload_data(self, token, key):
+        # Неподписанные токены не допускаются даже при ошибочной настройке библиотеки.
+        return self._verify_jws(token, key)
+
+    def verify_token(self, token, **kwargs):
+        nonce = kwargs.get('nonce')
+        if not isinstance(nonce, str) or not nonce:
+            raise SuspiciousOperation('Для ID token нужен nonce из OIDC-сессии.')
+        import jwt
+        try:
+            header = jwt.get_unverified_header(token)
+            if header.get('alg') != 'RS256':
+                raise SuspiciousOperation('Недопустимый алгоритм ID token.')
+            if self.OIDC_RP_IDP_SIGN_KEY is None and not header.get('kid'):
+                raise SuspiciousOperation('В ID token отсутствует kid.')
+            return super().verify_token(token, **kwargs)
+        except jwt.PyJWTError as exc:
+            raise SuspiciousOperation('Некорректный ID token.') from exc
+
+    def get_userinfo(self, access_token, id_token, payload):
+        # Ошибка сети останавливает вход. Подмена sub через userinfo недопустима.
+        userinfo = super().get_userinfo(access_token, id_token, payload)
+        if not isinstance(userinfo, dict) or userinfo.get('sub') != payload.get('sub'):
+            raise SuspiciousOperation('sub userinfo не совпадает с ID token.')
+        claims = dict(payload)
+        for name in ('email', 'given_name', 'family_name', 'group_name'):
+            if name in userinfo:
+                claims[name] = userinfo[name]
+        return claims
+
+    def verify_claims(self, claims):
+        from django.core.validators import validate_email
+        from django.core.exceptions import ValidationError
+        try:
+            UUID(claims['sub'])
+            validate_email(claims['email'])
+            for name, limit in (('email', 254), ('given_name', 150), ('family_name', 150), ('group_name', 50)):
+                value = claims.get(name, '')
+                if not isinstance(value, str) or len(value) > limit:
+                    return False
+        except (KeyError, TypeError, ValueError, AttributeError, ValidationError):
+            return False
+        return True
+
+    def get_user(self, user_id):
+        user = super().get_user(user_id)
+        return user if user and self.user_can_authenticate(user) else None
 
     def filter_users_by_claims(self, claims):
         """
@@ -96,12 +138,6 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         """
         first_name = claims.get('given_name', '')
         last_name = claims.get('family_name', '')
-        if not first_name and claims.get('name'):
-            parts = claims['name'].split(' ', 1)
-            first_name = parts[0]
-            if len(parts) > 1 and not last_name:
-                last_name = parts[1]
-
         subject = UUID(claims['sub'])
         profile = user.profile
         if profile.keycloak_id != subject:
@@ -110,7 +146,7 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         if not email or self.UserModel.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
             raise SuspiciousOperation('Email недоступен для этого UUID.')
         user.email = email
-        user.username = email
+        user.username = f'kc_{subject}'
 
         # Если имя или фамилия поменялись — обновляем
         if first_name and user.first_name != first_name:

@@ -150,7 +150,12 @@ OIDC_OP_LOGOUT_ENDPOINT = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}/protoc
 # Сохраняем токены в сессии пользователя
 OIDC_STORE_ACCESS_TOKEN = True
 OIDC_STORE_ID_TOKEN = True
-OIDC_VERIFY_SSL = False  # для локальной разработки отключаем строгую проверку SSL
+OIDC_VERIFY_SSL = os.environ.get('OIDC_VERIFY_SSL', 'true').lower() in ('true', '1', 'yes')
+OIDC_TIMEOUT = 10
+OIDC_OP_ISSUER = KEYCLOAK_URL
+OIDC_USE_NONCE = True
+OIDC_USE_PKCE = True
+OIDC_PKCE_CODE_CHALLENGE_METHOD = 'S256'
 
 # Доступ получают только заранее импортированные/привязанные пользователи.
 OIDC_CREATE_USER = False
