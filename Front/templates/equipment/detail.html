@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ equipment.name }} — GSTUProject{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 1.5rem;">
+  <a href="{% url 'equipment:list' %}" style="text-decoration: none; color: var(--text-muted); font-size: 0.9rem;">
+    &larr; Вернуться в каталог оборудования
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <span class="badge badge-info" style="margin-bottom: 0.5rem;">{{ equipment.category.name }}</span>
+      <h1 class="card-title" style="font-size: 1.6rem;">{{ equipment.name }}</h1>
+      <p style="font-family: monospace; color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem;">
+        Инвентарный номер: <strong>{{ equipment.inventory_number }}</strong>
+      </p>
+    </div>
+    <div>
+      <span class="badge badge-{{ equipment.status }}" style="font-size: 0.85rem; padding: 0.35rem 0.8rem;">
+        {{ equipment.get_status_display }}
+      </span>
+    </div>
+  </div>
+
+  <div style="margin: 1.5rem 0;">
+    <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem;">Технические характеристики и описание</h3>
+    <div style="background: #f8fafc; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border-color); white-space: pre-line; line-height: 1.7;">
+      {{ equipment.description|default:"Подробное описание пока не заполнено." }}
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 1rem; align-items: center; margin-top: 2rem;">
+    {% if equipment.is_available %}
+      {% if user.is_authenticated %}
+        {% if not is_user_blocked %}
+          <a href="{% url 'bookings:create' %}?equipment={{ equipment.id }}" class="btn btn-primary" style="padding: 0.75rem 1.5rem;">
+            Забронировать эту единицу техники
+          </a>
+        {% else %}
+          <span class="btn btn-secondary" style="opacity: 0.6; cursor: not-allowed;">
+            Бронирование заблокировано
+          </span>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'accounts:login' %}" class="btn btn-primary">
+          Войти в систему для бронирования
+        </a>
+      {% endif %}
+    {% else %}
+      <span class="badge badge-maintenance" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+        В данный момент единица находится на обслуживании или списана
+      </span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">График текущей и предстоящей занятости</h2>
+  </div>
+
+  {% if active_bookings %}
+    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+      Оборудование уже забронировано или выдано на руки на следующие даты:
+    </p>
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Период занятости</th>
+            <th>Статус</th>
+            <th>Срок</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in active_bookings %}
+            <tr>
+              <td>
+                <strong>{{ b.start_date|date:"d.m.Y" }}</strong> — <strong>{{ b.end_date|date:"d.m.Y" }}</strong>
+              </td>
+              <td>
+                <span class="badge badge-{{ b.status }}">{{ b.get_status_display }}</span>
+              </td>
+              <td style="color: var(--text-muted); font-size: 0.85rem;">
+                {{ b.created_at|timesince }} назад
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color: var(--success); font-weight: 500; padding: 1rem 0;">
+      ✓ На ближайшие даты бронирований нет. Оборудование свободно для выбора любого периода!
+    </p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}Заявки на оборудование — GSTUProject{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+  <div>
+    <h1 style="font-size: 1.75rem; font-weight: 700;">
+      {% if is_admin %}Все заявки кафедры на технику{% else %}Мои заявки на технику{% endif %}
+    </h1>
+    <p style="color: var(--text-muted); font-size: 0.95rem;">
+      Учет предложений по закупкам и обращений по техническому обслуживанию
+    </p>
+  </div>
+  <a href="{% url 'equipment:request_create' %}" class="btn btn-primary">
+    + Новая заявка
+  </a>
+</div>
+
+<div class="filter-bar" style="margin-bottom: 1.5rem;">
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a href="{% url 'equipment:requests_list' %}" class="btn btn-sm {% if not selected_status %}btn-primary{% else %}btn-secondary{% endif %}">
+      Все заявки
+    </a>
+    <a href="?status=pending" class="btn btn-sm {% if selected_status == 'pending' %}btn-primary{% else %}btn-secondary{% endif %}">
+      На рассмотрении
+    </a>
+    <a href="?status=approved" class="btn btn-sm {% if selected_status == 'approved' %}btn-primary{% else %}btn-secondary{% endif %}">
+      Одобренные
+    </a>
+    <a href="?status=completed" class="btn btn-sm {% if selected_status == 'completed' %}btn-primary{% else %}btn-secondary{% endif %}">
+      Выполненные
+    </a>
+    <a href="?status=rejected" class="btn btn-sm {% if selected_status == 'rejected' %}btn-primary{% else %}btn-secondary{% endif %}">
+      Отклоненные
+    </a>
+  </div>
+</div>
+
+{% if requests %}
+  <div class="card" style="padding: 0;">
+    <div class="table-responsive" style="border: none;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Тип</th>
+            <th>Наименование</th>
+            <th>Описание</th>
+            {% if is_admin %}<th>Автор</th>{% endif %}
+            <th>Статус</th>
+            <th>Дата подачи</th>
+            {% if is_admin %}<th>Действия</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in requests %}
+            <tr>
+              <td>{{ r.id }}</td>
+              <td>
+                {% if r.request_type == 'purchase' %}
+                  <span class="badge badge-info">Закупка</span>
+                {% else %}
+                  <span class="badge badge-maintenance">Ремонт</span>
+                {% endif %}
+              </td>
+              <td><strong>{{ r.title }}</strong></td>
+              <td style="max-width: 300px; color: var(--text-muted); font-size: 0.9rem;">
+                {{ r.description|truncatewords:20 }}
+              </td>
+              {% if is_admin %}
+                <td>
+                  {{ r.user.get_full_name|default:r.user.email }}
+                  {% if r.user.profile.group_name %}
+                    <span style="font-size: 0.8rem; color: var(--text-muted); display: block;">{{ r.user.profile.group_name }}</span>
+                  {% endif %}
+                </td>
+              {% endif %}
+              <td>
+                <span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span>
+              </td>
+              <td style="color: var(--text-muted); font-size: 0.85rem;">{{ r.created_at|date:"d.m.Y H:i" }}</td>
+              {% if is_admin %}
+                <td>
+                  <form method="post" action="{% url 'equipment:request_status_update' r.id %}" style="display: flex; gap: 0.35rem; align-items: center;">
+                    {% csrf_token %}
+                    <select name="status" class="form-select" style="padding: 0.25rem 0.5rem; font-size: 0.8rem; width: auto;" onchange="this.form.submit()">
+                      <option value="pending" {% if r.status == 'pending' %}selected{% endif %}>На рассмотрении</option>
+                      <option value="approved" {% if r.status == 'approved' %}selected{% endif %}>Одобрить</option>
+                      <option value="completed" {% if r.status == 'completed' %}selected{% endif %}>Выполнено</option>
+                      <option value="rejected" {% if r.status == 'rejected' %}selected{% endif %}>Отклонить</option>
+                    </select>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% else %}
+  <div class="card" style="text-align: center; padding: 3rem;">
+    <p style="color: var(--text-muted);">Заявок по выбранному критерию не найдено.</p>
+  </div>
+{% endif %}
+{% endblock %}

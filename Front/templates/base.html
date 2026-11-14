@@ -1,0 +1,124 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Система бронирования оборудования ИТ-кафедры (GSTUProject){% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <script>
+    // Защита от показа устаревшего кеша (bfcache) при переходе "Назад" после выхода
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted || (window.performance && window.performance.getEntriesByType('navigation')[0]?.type === 'back_forward')) {
+        window.location.reload();
+      }
+    });
+
+    // Обработка возврата после входа/регистрации: предотвращает дублирование каталога в истории
+    (function() {
+      var completedTarget = sessionStorage.getItem('auth_completed_target');
+      if (completedTarget) {
+        sessionStorage.removeItem('auth_completed_target');
+        if (window.location.pathname !== completedTarget && window.location.href !== completedTarget) {
+          window.location.replace(completedTarget);
+        } else {
+          window.location.reload();
+        }
+      }
+    })();
+
+    // Фиксируем длину истории браузера перед переходом на авторизацию
+    document.addEventListener('click', function(e) {
+      var link = e.target.closest('a[href*="/oidc/authenticate/"], a[href*="/accounts/login/"]');
+      if (link) {
+        var href = link.getAttribute('href') || '';
+        if (href.indexOf('/accounts/login/') !== -1) {
+          sessionStorage.setItem('auth_start_len', String(window.history.length));
+        } else if (!sessionStorage.getItem('auth_start_len')) {
+          sessionStorage.setItem('auth_start_len', String(window.history.length));
+        }
+      }
+    });
+  </script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+  {% if user.is_authenticated and is_user_blocked %}
+    <div class="blocked-banner">
+      <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+      </svg>
+      <span>Ваш профиль заблокирован за нарушение правил возврата оборудования. Оформление новых бронирований заблокировано.</span>
+    </div>
+  {% endif %}
+
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="{% url 'equipment:list' %}" class="brand">
+        <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+        </svg>
+        <span>GSTUProject</span>
+        <span class="brand-badge">ИТ-Кафедра</span>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="{% url 'equipment:list' %}">Каталог</a></li>
+        <li><a href="{% url 'equipment:requests_list' %}">Заявки</a></li>
+
+        {% if user.is_authenticated %}
+          <li><a href="{% url 'bookings:my_bookings' %}">Мои бронирования</a></li>
+          <li><a href="{% url 'accounts:profile' %}">Профиль</a></li>
+
+          {% if is_admin_user %}
+            <li><a href="{% url 'bookings:admin_bookings' %}">Управление бронями</a></li>
+            <li><a href="{% url 'csv_import:upload' %}">Импорт CSV</a></li>
+            <li><a href="/admin/" target="_blank">Django Admin</a></li>
+          {% endif %}
+        {% endif %}
+      </ul>
+
+      <div class="nav-auth">
+        {% if user.is_authenticated %}
+          <span style="font-size: 0.85rem; color: var(--text-muted);">
+            {{ user.get_full_name|default:user.email }}
+            {% if is_admin_user %}
+              <span class="badge badge-admin">Админ</span>
+            {% else %}
+              <span class="badge badge-user">Студент</span>
+            {% endif %}
+          </span>
+          <a href="{% url 'accounts:logout' %}" class="btn btn-secondary btn-sm" onclick="window.location.replace(this.href); return false;">Выйти</a>
+        {% else %}
+          <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary btn-sm">Войти</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}
+          <li class="alert alert-{{ message.tags|default:'info' }}">
+            <span>{{ message }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    <div class="container" style="margin: 0 auto; padding: 0;">
+      <p>&copy; 2026 GSTUProject — Система учёта и бронирования оборудования ИТ-кафедры ГГТУ им. П.О. Сухого</p>
+      <p style="font-size: 0.8rem; margin-top: 0.25rem;">Keycloak 26.x SSO &bull; OpenID Connect &bull; PostgreSQL 16 &bull; Django</p>
+    </div>
+  </footer>
+
+  <script src="{% static 'js/main.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
