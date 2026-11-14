@@ -133,3 +133,35 @@ APP_ORIGIN задаёт разрешённый адрес возврата, по
 Выдача и возврат доступны только admin. Переходы active -> issued -> returned
 проверяются под блокировкой строки. Возврат невыданной брони не выполняется.
 Блокировка пользователя не мешает отмене или приёму оборудования обратно.
+
+## Служебный клиент и явная привязка
+
+Служебные операции используют confidential client `gstu-provisioner` в realm
+`gstu`, grant `client_credentials`, без username/password master.
+Переменные: KEYCLOAK_SERVICE_CLIENT_ID и KEYCLOAK_SERVICE_CLIENT_SECRET.
+У клиента включён service account, выключены browser flow и password grant.
+Service account получает только manage-users, query-users, view-realm клиента
+realm-management. Управление настройками realm ему не выдаётся.
+Эти регистрации будут включены в отдельный образ Keycloak следующим блоком.
+До его подключения настройте этот service client вручную в Keycloak.
+
+Первый admin должен существовать в Keycloak с ролью admin. Укажите его email
+в APP_ADMIN_EMAIL, затем выполните после миграций:
+
+```text
+docker compose run --rm web python manage.py bootstrap_admin
+docker compose run --rm web python manage.py bootstrap_admin --apply
+```
+
+Без --apply выводится только план. Для существующего локального пользователя
+без привязки сверяйте UUID вручную в Keycloak и передавайте явно:
+
+```text
+docker compose run --rm web python manage.py bind_keycloak_user --email person@example.test --sub UUID
+docker compose run --rm web python manage.py bind_keycloak_user --email person@example.test --sub UUID --apply
+```
+
+Команда проверяет UUID, email, активность и роль через аутентифицированный
+Admin API. Уже связанный профиль не перепривязывается. Другому профилю нельзя
+назначить занятый UUID. Это контролируемый перенос существующих пользователей,
+а не поиск по email при каждом входе. Локальные User.id сохраняются.

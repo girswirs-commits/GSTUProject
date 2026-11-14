@@ -1,4 +1,5 @@
 import time
+import secrets
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,9 +24,10 @@ class SessionFlowTests(TestCase):
             self.assertEqual(response.url, '/equipment/')
 
     def test_local_password_does_not_authenticate(self):
-        self.user.set_password('local-only-test-password')
+        password = secrets.token_urlsafe(32)
+        self.user.set_password(password)
         self.user.save()
-        self.assertIsNone(authenticate(username=self.user.email, password='local-only-test-password'))
+        self.assertIsNone(authenticate(username=self.user.email, password=password))
         self.assertEqual(self.client.post('/accounts/login/', {}).status_code, 405)
 
     def test_logout_requires_post_and_csrf(self):

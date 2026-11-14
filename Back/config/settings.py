@@ -164,9 +164,10 @@ OIDC_RP_SCOPES = 'openid email profile'
 OIDC_CALLBACK_CLASS = 'accounts.views.CustomOIDCCallbackView'
 OIDC_AUTHENTICATE_CLASS = 'accounts.views.CustomOIDCAuthenticateView'
 
-# Данные админа Keycloak для работы со служебным REST API (создание пользователей)
-KEYCLOAK_ADMIN_USER = os.environ.get('KEYCLOAK_ADMIN_USER', 'admin')
-KEYCLOAK_ADMIN_PASSWORD = os.environ.get('KEYCLOAK_ADMIN_PASSWORD', 'admin')
+# Отдельный service account realm gstu, без master-логина и пароля.
+KEYCLOAK_SERVICE_CLIENT_ID = os.environ.get('KEYCLOAK_SERVICE_CLIENT_ID', 'gstu-provisioner')
+KEYCLOAK_SERVICE_CLIENT_SECRET = os.environ.get('KEYCLOAK_SERVICE_CLIENT_SECRET', '')
+APP_ADMIN_EMAIL = os.environ.get('APP_ADMIN_EMAIL', '')
 
 # Куда перекидывать пользователя при входе и выходе
 LOGIN_URL = 'accounts:login'
