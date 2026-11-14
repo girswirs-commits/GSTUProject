@@ -25,7 +25,7 @@ class CSVUploadForm(forms.Form):
         uploaded_file = self.cleaned_data['csv_file']
 
         # Проверяем, что нам подсунули именно CSV
-        if not uploaded_file.name.endswith('.csv'):
+        if not uploaded_file.name.lower().endswith('.csv'):
             raise forms.ValidationError("Пожалуйста, загрузите файл с расширением .csv")
 
         # Ограничиваем размер файла (максимум 5 мегабайт, чтобы не перегружать сервер)

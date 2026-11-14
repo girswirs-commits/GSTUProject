@@ -1,116 +1,73 @@
-"""
-Парсер и валидатор CSV-файлов со студентами и преподавателями.
-Этот модуль построчно читает загруженный файл, проверяет кодировку,
-наличие нужных колонок, правильность email и допустимость ролей (user/admin).
-Если хоть в одной строчке есть ошибка — весь файл бракуется, чтобы не сломать базу.
-"""
-
+"""Ограниченный CSV без паролей; импортирует обычных пользователей роли user."""
 import csv
 import io
-from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
 
-# Обязательные колонки, которые должны быть в первой строчке CSV
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+
 REQUIRED_COLUMNS = {'email', 'first_name', 'last_name', 'role'}
-# Разрешенные роли
-VALID_ROLES = {'user', 'admin'}
+ALLOWED_COLUMNS = REQUIRED_COLUMNS | {'group_name'}
+MAX_BYTES = 5 * 1024 * 1024
+MAX_ROWS = 1000
 
 
 def parse_and_validate_csv(csv_file):
-    """
-    Разбирает CSV-файл и проверяет его содержимое:
-    1. Распознает кодировку (UTF-8 с BOM или Windows cp1251).
-    2. Автоматически определяет разделитель (запятая или точка с запятой).
-    3. Проверяет наличие всех необходимых колонок в заголовке.
-    4. Проверяет каждую строку: корректность email, заполненность имени и фамилии, роль.
-    5. Возвращает список разобранных строк или список всех найденных ошибок.
-    """
-    errors = []
-    rows = []
-
-    # Пробуем прочитать файл в UTF-8 (с поддержкой Excel BOM)
+    raw = csv_file.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        return [], ['Размер CSV не должен превышать 5 МБ.']
     try:
-        content = csv_file.read().decode('utf-8-sig')
+        content = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
-        # Если не вышло — пробуем стандартную кодировку Windows Excel (cp1251)
         try:
-            csv_file.seek(0)
-            content = csv_file.read().decode('cp1251')
+            content = raw.decode('cp1251')
         except UnicodeDecodeError:
-            return [], ["Не удалось прочитать файл. Убедитесь, что кодировка файла UTF-8."]
-
-    # Проверка на пустой файл
+            return [], ['Не удалось прочитать CSV. Используйте UTF-8.']
     if not content.strip():
-        return [], ["Загруженный CSV-файл пуст."]
-
-    # Автоматически определяем, чем разделены колонки: запятыми или точками с запятой
-    first_line = content.splitlines()[0]
-    delimiter = ';' if ';' in first_line and ',' not in first_line else ','
-
-    # Создаем построчный читатель CSV по именам колонок
-    reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
-
-    # Проверяем, есть ли вообще заголовок
-    if not reader.fieldnames:
-        return [], ["В CSV-файле отсутствует строка заголовков."]
-
-    # Сверяем названия колонок (не обращая внимания на регистр букв)
-    fieldnames = {f.strip().lower() for f in reader.fieldnames if f}
-    missing_columns = REQUIRED_COLUMNS - fieldnames
-    if missing_columns:
-        return [], [f"Отсутствуют обязательные колонки: {', '.join(sorted(missing_columns))}."]
-
-    # Теперь проверяем каждую строчку данных
-    for row_num, raw_row in enumerate(reader, start=2):
-        # Очищаем данные от лишних пробелов по краям
-        row = {k.strip().lower(): v.strip() for k, v in raw_row.items() if k}
-
-        email = row.get('email', '')
-        first_name = row.get('first_name', '')
-        last_name = row.get('last_name', '')
-        role = row.get('role', '').lower()
-        group_name = row.get('group_name', '')
-        password = row.get('password', '')
-
-        row_errors = []
-
-        # Проверка email
-        if not email:
-            row_errors.append("Email не может быть пустым.")
-        else:
+        return [], ['CSV пуст.']
+    delimiter = ';' if ';' in content.splitlines()[0] and ',' not in content.splitlines()[0] else ','
+    reader = csv.DictReader(io.StringIO(content), delimiter=delimiter, strict=True)
+    try:
+        headers = [name.strip().lower() for name in (reader.fieldnames or [])]
+        if len(headers) != len(set(headers)):
+            return [], ['В заголовке CSV повторяются названия колонок.']
+        if REQUIRED_COLUMNS - set(headers):
+            return [], ['Не хватает колонок: ' + ', '.join(sorted(REQUIRED_COLUMNS - set(headers)))]
+        if set(headers) - ALLOWED_COLUMNS:
+            return [], ['Недопустимые колонки: ' + ', '.join(sorted(set(headers) - ALLOWED_COLUMNS)) + '. Пароли в CSV не принимаются.']
+        reader.fieldnames = headers
+        rows, errors, seen = [], [], set()
+        for number, raw_row in enumerate(reader, 2):
+            if number > MAX_ROWS + 1:
+                return [], [f'Не более {MAX_ROWS} пользователей в одном файле.']
+            if None in raw_row or any(value is None for value in raw_row.values()):
+                errors.append(f'Строка {number}: количество значений не совпадает с заголовком.')
+                continue
+            row = {key: value.strip() for key, value in raw_row.items()}
+            row['email'] = row['email'].lower()
+            email = row['email']
+            issues = []
             try:
                 validate_email(email)
             except ValidationError:
-                row_errors.append(f"Некорректный формат email '{email}'.")
-
-        # Проверка имени и фамилии
-        if not first_name:
-            row_errors.append("Имя (first_name) обязательно.")
-        if not last_name:
-            row_errors.append("Фамилия (last_name) обязательна.")
-
-        # Проверка роли (должна быть строго user или admin)
-        if role not in VALID_ROLES:
-            row_errors.append(f"Недопустимая роль '{role}'. Допустимы только 'user' или 'admin'.")
-
-        # Если в строке нашлись ошибки — записываем их в общий список
-        if row_errors:
-            for err in row_errors:
-                errors.append(f"Строка {row_num} [{email or 'без email'}]: {err}")
-        else:
-            # Строка правильная — сохраняем в список готовых к импорту
-            rows.append({
-                'row_num': row_num,
-                'email': email,
-                'first_name': first_name,
-                'last_name': last_name,
-                'role': role,
-                'group_name': group_name,
-                'password': password,
-            })
-
-    # Если была хоть одна ошибка — ничего не импортируем, возвращаем список проблем
-    if errors:
-        return [], errors
-
-    return rows, []
+                issues.append('некорректный email')
+            if email in seen:
+                issues.append('email повторяется в файле')
+            seen.add(email)
+            for key, limit in (('email', 254), ('first_name', 150), ('last_name', 150), ('group_name', 50)):
+                value = row.get(key, '')
+                if len(value) > limit or (key in REQUIRED_COLUMNS and not value):
+                    issues.append(f'проверьте {key}, максимум {limit} символов')
+            if row['role'] != 'user':
+                issues.append('в CSV допустима роль user; admin создаётся отдельно')
+            if issues:
+                errors.append(f"Строка {number}: {'; '.join(issues)}.")
+            else:
+                row.update(row_num=number, group_name=row.get('group_name', ''))
+                rows.append(row)
+            if len(errors) >= 100:
+                return [], errors + ['Показаны первые 100 ошибок.']
+    except csv.Error:
+        return [], ['Неверная структура CSV или слишком длинное значение.']
+    if not rows and not errors:
+        errors.append('В CSV нет пользователей.')
+    return ([], errors) if errors else (rows, [])

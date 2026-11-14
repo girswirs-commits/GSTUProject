@@ -63,6 +63,20 @@
         "roles"
       ],
       "protocolMappers": [
+{
+  "name": "group_name",
+  "protocol": "openid-connect",
+  "protocolMapper": "oidc-usermodel-attribute-mapper",
+  "config": {
+    "user.attribute": "group_name",
+    "claim.name": "group_name",
+    "jsonType.label": "String",
+    "multivalued": "false",
+    "id.token.claim": "true",
+    "userinfo.token.claim": "true",
+    "access.token.claim": "false"
+  }
+},
         {
           "name": "application roles",
           "protocol": "openid-connect",
@@ -120,6 +134,20 @@
       }
     ]
   },
+  // Явные атрибуты: группа изменяется только через административный API.
+  "components": {
+  "org.keycloak.userprofile.UserProfileProvider": [
+    {
+      "providerId": "declarative-user-profile",
+      "subComponents": {},
+      "config": {
+        "kc.user.profile.config": [
+          "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"Логин\", \"multivalued\": false, \"validations\": {\"length\": {\"max\": 254}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}, {\"name\": \"email\", \"displayName\": \"Email\", \"multivalued\": false, \"validations\": {\"length\": {\"max\": 254}, \"email\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"required\": {\"roles\": [\"user\"]}}, {\"name\": \"firstName\", \"displayName\": \"Имя\", \"multivalued\": false, \"validations\": {\"length\": {\"max\": 150}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}, {\"name\": \"lastName\", \"displayName\": \"Фамилия\", \"multivalued\": false, \"validations\": {\"length\": {\"max\": 150}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}, {\"name\": \"group_name\", \"displayName\": \"Группа / подразделение\", \"multivalued\": false, \"validations\": {\"length\": {\"max\": 50}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}}], \"groups\": []}"
+        ]
+      }
+    }
+  ]
+},
   // Первый admin приложения обязан сменить временный пароль. Это не master admin.
   "users": [
     {
