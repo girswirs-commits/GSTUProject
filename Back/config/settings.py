@@ -65,6 +65,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'accounts.middleware.OIDCSessionRefresh',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.DisableClientSideCacheMiddleware',  # защита от показа устаревших данных из кеша после выхода
@@ -126,7 +127,6 @@ DATABASES = {
 # Бэкенды входа: сначала пробуем через Keycloak OIDC, если нет - обычный джанговский
 AUTHENTICATION_BACKENDS = (
     'accounts.backends.KeycloakOIDCAuthenticationBackend',
-    'django.contrib.auth.backends.ModelBackend',
 )
 
 # Настройки Keycloak и OpenID Connect
@@ -148,7 +148,7 @@ OIDC_OP_JWKS_ENDPOINT = f"{KEYCLOAK_INTERNAL_URL}/realms/{KEYCLOAK_REALM}/protoc
 OIDC_OP_LOGOUT_ENDPOINT = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/logout"
 
 # Сохраняем токены в сессии пользователя
-OIDC_STORE_ACCESS_TOKEN = True
+OIDC_STORE_ACCESS_TOKEN = False
 OIDC_STORE_ID_TOKEN = True
 OIDC_VERIFY_SSL = os.environ.get('OIDC_VERIFY_SSL', 'true').lower() in ('true', '1', 'yes')
 OIDC_TIMEOUT = 10
@@ -200,3 +200,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Настройки для планировщика задач APScheduler
 APSCHEDULER_DATETIME_FORMAT = "N j, Y, f:s a"
 APSCHEDULER_RUN_NOW_TIMEOUT = 25
+
+# Периодическое подтверждение полномочий через OIDC, включая Django admin.
+OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 300
+OIDC_EXEMPT_URLS = ['/accounts/login/', '/accounts/logout/', '/admin/logout/', '/admin/login/']
+SESSION_COOKIE_AGE = 36000
+APP_ORIGIN = os.environ.get('APP_ORIGIN', 'http://localhost:8000').rstrip('/')

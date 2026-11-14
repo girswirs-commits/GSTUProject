@@ -1,3 +1,4 @@
+from .session import login
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -53,7 +54,7 @@ class RoleTests(TestCase):
 
     def test_user_cannot_upload_csv(self):
         self.sync(['user'])
-        self.client.force_login(self.user)
+        login(self.client, self.user)
         response = self.client.post('/csv-import/upload/', {})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/equipment/')

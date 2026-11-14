@@ -56,9 +56,15 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
                 raise SuspiciousOperation('Недопустимый алгоритм ID token.')
             if self.OIDC_RP_IDP_SIGN_KEY is None and not header.get('kid'):
                 raise SuspiciousOperation('В ID token отсутствует kid.')
-            return super().verify_token(token, **kwargs)
+            claims = super().verify_token(token, **kwargs)
+            self._verified_exp = claims['exp']
+            return claims
         except jwt.PyJWTError as exc:
             raise SuspiciousOperation('Некорректный ID token.') from exc
+
+    def store_tokens(self, access_token, id_token):
+        super().store_tokens(access_token, id_token)
+        self.request.session['oidc_verified_exp'] = self._verified_exp
 
     def get_userinfo(self, access_token, id_token, payload):
         # Ошибка сети останавливает вход. Подмена sub через userinfo недопустима.
