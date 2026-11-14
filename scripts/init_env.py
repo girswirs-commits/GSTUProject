@@ -37,7 +37,10 @@ def main():
             args.output.chmod(0o600)
             output.write(''.join(f'{key}={value}\n' for key, value in values.items()))
     except FileExistsError:
-        parser.exit(1, f'{args.output} уже существует. Файл не изменён.\n')
+        if not args.output.is_file():
+            raise
+        print(f'{args.output} уже существует. Создание пропущено, файл не изменён.')
+        return
     print(f'Окружение создано: {args.output}. Секреты не выводятся.')
 
 
