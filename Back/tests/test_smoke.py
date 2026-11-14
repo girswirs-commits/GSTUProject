@@ -1,3 +1,4 @@
+from .session import login
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
@@ -23,7 +24,7 @@ class ApplicationSmokeTests(TestCase):
                 self.assertEqual(self.client.get(path).status_code, 302)
 
     def test_session_pages_and_postgres_booking_constraint(self):
-        self.client.force_login(self.user)
+        login(self.client, self.user)
         for path in ("/accounts/profile/", "/bookings/my/", "/bookings/create/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
