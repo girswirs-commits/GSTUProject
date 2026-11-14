@@ -117,10 +117,11 @@ class Booking(models.Model):
         # Студенту можно максимум на 3 дня, лаборанту/админу — до 14 дней
         is_admin = (profile.role == 'admin') if profile else self.user.is_staff
         booking_days = (self.end_date - self.start_date).days + 1
-        max_allowed_days = 14 if is_admin else 3
+        is_teacher = profile and profile.role == 'teacher'
+        max_allowed_days = 14 if is_admin or is_teacher else 3
 
         if booking_days > max_allowed_days:
-            user_type = 'администраторов' if is_admin else 'пользователей'
+            user_type = 'сотрудников' if is_admin or is_teacher else 'студентов'
             raise ValidationError({
                 'end_date': f"Максимальный срок бронирования для {user_type} составляет {max_allowed_days} календарных дня (выбрано: {booking_days} дн.)."
             })

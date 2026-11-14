@@ -88,7 +88,8 @@ class UserProfile(models.Model):
     здесь храним учебную группу, привязку к Keycloak UUID, роль и статус блокировки.
     """
     ROLE_CHOICES = [
-        ('user', 'Пользователь'),
+        ('student', 'Студент'),
+        ('teacher', 'Преподаватель'),
         ('admin', 'Администратор'),
     ]
 
@@ -118,7 +119,7 @@ class UserProfile(models.Model):
         'Роль в системе',
         max_length=10,
         choices=ROLE_CHOICES,
-        default='user'
+        default='student'
     )
     # Флаг блокировки: если True — бронировать оборудование нельзя
     is_blocked = models.BooleanField(
