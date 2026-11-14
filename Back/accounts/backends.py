@@ -13,6 +13,7 @@ from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 from django.conf import settings
+from .roles import application_role, apply_role
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -110,7 +111,6 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             raise SuspiciousOperation('Email недоступен для этого UUID.')
         user.email = email
         user.username = email
-        user.set_unusable_password()
 
         # Если имя или фамилия поменялись — обновляем
         if first_name and user.first_name != first_name:
@@ -118,20 +118,10 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         if last_name and user.last_name != last_name:
             user.last_name = last_name
 
-        # Проверяем, есть ли у пользователя роль admin
-        roles = self._extract_roles(claims)
-        is_admin = 'admin' in roles or user.email == 'admin@gstu.by' 
-
-        # Если в Keycloak он админ — даем доступ в админку Django (is_staff и superuser)
-        user.is_staff = is_admin
-        if is_admin:
-            user.is_superuser = True
-        user.save()
-
-        # Также обновляем связанный профиль UserProfile
-        profile = getattr(user, 'profile', None)
+        role = application_role(self._extract_roles(claims))
+        apply_role(user, role)
+        profile = user.profile
         if profile:
-            profile.role = 'admin' if is_admin else 'user'
             # Если пришла группа (из атрибутов Keycloak) — сохраняем её
             group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
             if group_name:
@@ -150,4 +140,4 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         except IntegrityError as exc:
             raise SuspiciousOperation('Конфликт email при обновлении пользователя.') from exc
         logger.info(f"Обновлены данные пользователя из Keycloak: {user.email}")
-        return user
+        return user if application_role(self._extract_roles(claims)) else None

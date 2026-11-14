@@ -64,6 +64,13 @@ class UserProfileAdmin(admin.ModelAdmin):
     list_filter = ('role', 'is_blocked')
     search_fields = ('user__email', 'user__first_name', 'user__last_name', 'group_name', 'keycloak_id')
     actions = ['unblock_users', 'block_users']
+    readonly_fields = ('user', 'role', 'keycloak_id', 'group_name')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     # Быстрое действие: снять блокировку с выбранных студентов в один клик
     @admin.action(description='Разблокировать выбранных пользователей')
