@@ -86,7 +86,7 @@
             {% if is_admin_user %}
               <span class="badge badge-admin">Админ</span>
             {% else %}
-              <span class="badge badge-user">{{ user.profile.get_role_display }}</span>
+              <span class="badge badge-user">Студент</span>
             {% endif %}
           </span>
           <a href="{% url 'accounts:logout' %}" class="btn btn-secondary btn-sm" onclick="window.location.replace(this.href); return false;">Выйти</a>

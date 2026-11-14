@@ -3,11 +3,11 @@ from django.contrib.auth.models import Group, Permission
 from django.db.models import Q
 
 ADMIN_GROUP = 'Администраторы оборудования'
-APP_ROLES = {'admin', 'student', 'teacher'}
+APP_ROLES = {'admin', 'user'}
 
 
 def application_role(roles):
-    return next((role for role in ('admin', 'teacher', 'student') if role in roles), None)
+    return next((role for role in ('admin', 'user') if role in roles), None)
 
 
 def admin_group():
@@ -31,7 +31,7 @@ def apply_role(user, role):
     user.save()
     user.groups.set([admin_group()] if role == 'admin' else [])
     user.user_permissions.clear()
-    user.profile.role = role or 'student'
+    user.profile.role = role or 'user'
     user.profile.save(update_fields=['role'])
     for attr in ('_perm_cache', '_user_perm_cache', '_group_perm_cache'):
         user.__dict__.pop(attr, None)

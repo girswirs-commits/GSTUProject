@@ -23,7 +23,7 @@
     <div class="alert alert-info" style="margin-bottom: 1.5rem; flex-direction: column; align-items: flex-start;">
       <div style="font-weight: 600; margin-bottom: 0.25rem;">Правила бронирования оборудования кафедры:</div>
       <ul style="padding-left: 1.25rem; font-size: 0.85rem; margin-top: 0.25rem; line-height: 1.6;">
-        <li>Максимальный срок бронирования: <strong>{% if is_admin_user or user.profile.role == 'teacher' %}до 14 календарных дней{% else %}до 3 календарных дней{% endif %}</strong>.</li>
+        <li>Максимальный срок бронирования: <strong>{% if is_admin_user %}до 14 календарных дней{% else %}до 3 календарных дней{% endif %}</strong>.</li>
         <li>Лимит активных броней: <strong>не более 2 единиц</strong> одновременно на руках или в брони.</li>
         <li>Защита от пересечений: база данных отклонит бронь, если на этот период прибор уже занят.</li>
         <li>При неявке в день начала бронирование автоматически аннулируется.</li>

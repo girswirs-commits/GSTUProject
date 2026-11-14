@@ -18,7 +18,7 @@ class IdentityTests(TestCase):
         self.user.profile.save()
 
     def claims(self, **extra):
-        return {'sub': str(self.subject), 'email': self.user.email, 'roles': ['student'], **extra}
+        return {'sub': str(self.subject), 'email': self.user.email, 'roles': ['user'], **extra}
 
     def test_uuid_is_unique_but_multiple_nulls_are_allowed(self):
         other = get_user_model().objects.create_user(email='other@example.test')
