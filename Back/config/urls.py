@@ -7,10 +7,12 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.shortcuts import redirect
-from accounts.views import CustomOIDCCallbackView, CustomOIDCAuthenticateView
+from accounts.views import CustomOIDCCallbackView, CustomOIDCAuthenticateView, admin_login, logout_view
 
 urlpatterns = [
     # Стандартная административная панель Django
+    path('admin/login/', admin_login, name='admin_sso_login'),
+    path('admin/logout/', logout_view, name='admin_sso_logout'),
     path('admin/', admin.site.urls),
 
     # Безопасный кастомный коллбэк OIDC (защита от F5 и повторных переходов с возвратом на previous page)

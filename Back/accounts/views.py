@@ -1,181 +1,95 @@
-"""
-Представления (views) для аккаунтов пользователей.
-Здесь живут страницы входа, выхода и личного кабинета со списком бронирований.
-"""
+"""Серверный OIDC-вход, безопасные redirect и завершение сессии."""
+import logging
+from urllib.parse import urlencode, urlsplit
 
-from django.shortcuts import render, redirect
-from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.decorators import login_required
-from django.contrib import messages
 from django.conf import settings
-from django.http import HttpResponse
+from django.contrib import messages
+from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import redirect, render
 from django.urls import reverse
-from urllib.parse import urlencode
-
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_GET, require_POST
 from mozilla_django_oidc.views import OIDCAuthenticationCallbackView, OIDCAuthenticationRequestView
-from django.core.exceptions import SuspiciousOperation
+from requests.exceptions import RequestException
+
+logger = logging.getLogger(__name__)
+
+
+def safe_next(request, value, default='/equipment/'):
+    if not isinstance(value, str) or not url_has_allowed_host_and_scheme(
+        value, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+    ):
+        return default
+    if urlsplit(value).path.startswith(('/accounts/login', '/oidc/', '/admin/login')):
+        return default
+    return value
 
 
 class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
-    """
-    Кастомный коллбэк OIDC.
-    1. Перенаправляет пользователя на сохраненную предыдущую страницу (next_url).
-    2. Предотвращает ошибку SuspiciousOperation (код 400) при нажатии кнопки 'Назад' или F5.
-    3. Использует замену истории (window.location.replace), чтобы экраны Keycloak
-       не застревали в цепочке переходов кнопки 'Назад'.
-    """
-
-    def _render_replace_redirect(self, target_url):
-        html = f"""<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <title>Вход выполнен...</title>
-  <script>
-    (function() {{
-      var target = "{target_url}";
-      var startLen = parseInt(sessionStorage.getItem('auth_start_len') || '0', 10);
-      var currentLen = window.history.length;
-      var delta = (startLen > 0 && currentLen >= startLen) ? (currentLen - startLen) : 0;
-
-      sessionStorage.removeItem('auth_start_len');
-
-      if (delta > 0) {{
-        sessionStorage.setItem('auth_completed_target', target);
-        window.history.go(-delta);
-      }} else {{
-        window.location.replace(target);
-      }}
-    }})();
-  </script>
-  <noscript>
-    <meta http-equiv="refresh" content="0;url={target_url}">
-  </noscript>
-</head>
-<body style="font-family: sans-serif; text-align: center; padding-top: 4rem; color: #334155;">
-  <p>Вход выполнен. Перенаправление... <a href="{target_url}">Нажмите здесь, если переход не произошёл</a></p>
-</body>
-</html>"""
-        return HttpResponse(html)
-
     @property
     def success_url(self):
-        # Пользователь успешно авторизован или зарегистрирован:
-        # ни в коем случае не возвращаем его на страницу логина
-        target = self.request.session.get("oidc_login_next", None)
-        if not target or '/accounts/login' in target or '/oidc/' in target:
-            target = reverse('equipment:list')
-        return target
+        return safe_next(self.request, self.request.session.get('oidc_login_next'))
 
     def login_success(self):
         response = super().login_success()
-        target_url = self.success_url
-        html_response = self._render_replace_redirect(target_url)
-        for key, value in response.cookies.items():
-            html_response.cookies[key] = value
-        return html_response
+        self.request.session.pop('oidc_login_next', None)
+        expiration = self.request.session.get('oidc_verified_exp', 0)
+        self.request.session['oidc_id_token_expiration'] = min(
+            self.request.session['oidc_id_token_expiration'], expiration,
+        )
+        return response
 
     def login_failure(self):
-        if self.request.user.is_authenticated:
-            return self._render_replace_redirect(self.success_url)
-        messages.info(self.request, "Сессия авторизации недействительна или устарела.")
+        logout(self.request)
+        messages.error(self.request, 'Вход не выполнен. Проверьте доступ и повторите вход.')
         return redirect('accounts:login')
 
     def get(self, request, *args, **kwargs):
-        # Если пользователь уже авторизован (например, нажал 'Назад' в браузере)
-        target = self.success_url
-        if request.user.is_authenticated:
-            return self._render_replace_redirect(target)
-
         try:
-            return super().get(request, *args, **kwargs)
-        except SuspiciousOperation:
-            if request.user.is_authenticated:
-                return self._render_replace_redirect(target)
-            messages.info(request, "Сессия авторизации уже была завершена или устарела.")
-            return redirect('accounts:login')
-        except Exception:
-            if request.user.is_authenticated:
-                return self._render_replace_redirect(target)
-            messages.info(request, "Произошла ошибка при обработке входа. Попробуйте войти снова.")
-            return redirect('accounts:login')
+            return super().get(request)
+        except RequestException as exc:
+            # Текст HTTP-ошибки библиотеки может содержать body token endpoint.
+            logger.warning('Ошибка соединения OIDC: %s', type(exc).__name__)
+            logout(request)
+            return HttpResponse('Сервис входа временно недоступен. Повторите вход.', status=503)
 
 
 class CustomOIDCAuthenticateView(OIDCAuthenticationRequestView):
-    """
-    Кастомный эндпоинт начала авторизации OIDC.
-    Если пользователь уже авторизован или зарегистрирован, не отправляем его в Keycloak,
-    а сразу возвращаем на целевую страницу.
-    """
     def get(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            target = request.GET.get('next') or reverse('equipment:list')
-            if '/accounts/login' in target or '/oidc/' in target:
-                target = reverse('equipment:list')
-            return redirect(target)
-        return super().get(request, *args, **kwargs)
+            return redirect(safe_next(request, request.GET.get('next')))
+        return super().get(request)
 
 
+@require_GET
 def login_view(request):
-    """
-    Страница входа в систему.
-    Сохраняет адрес предыдущей страницы (next_url), чтобы после авторизации
-    пользователь вернулся именно туда, откуда пришел.
-    """
-    next_url = request.GET.get('next')
-    if not next_url:
-        referer = request.META.get('HTTP_REFERER', '')
-        if referer and '/accounts/' not in referer and '/oidc/' not in referer:
-            next_url = referer
-
-    # Если уже залогинен или зарегистрирован — никогда не показываем форму входа
+    next_url = safe_next(request, request.GET.get('next'))
     if request.user.is_authenticated:
-        target = next_url if (next_url and next_url != request.path and '/accounts/login' not in next_url) else reverse('equipment:list')
-        return redirect(target)
-
-    # На случай, если кто-то шлет POST-запрос с локальным паролем
-    if request.method == 'POST':
-        email = request.POST.get('email', '').strip()
-        password = request.POST.get('password', '')
-
-        user = authenticate(request, username=email, password=password)
-        if user is not None:
-            login(request, user)
-            messages.success(request, f"Добро пожаловать, {user.first_name or user.email}!")
-            return redirect(next_url or 'equipment:list')
-        else:
-            messages.error(request, "Неверный email или пароль.")
-
-    clean_next = next_url if (next_url and '/accounts/login' not in next_url) else reverse('equipment:list')
-
-    return render(request, 'accounts/login.html', {
-        'next_url': clean_next,
-        'keycloak_login_url': settings.OIDC_OP_AUTHORIZATION_ENDPOINT,
-    })
+        return redirect(next_url)
+    return render(request, 'accounts/login.html', {'next_url': next_url})
 
 
+@require_GET
+def admin_login(request):
+    if request.user.is_authenticated and not request.user.is_staff:
+        return HttpResponseForbidden('Для входа в админку нужна роль admin.')
+    target = safe_next(request, request.GET.get('next'), '/admin/')
+    return redirect(reverse('oidc_authentication_init') + '?' + urlencode({'next': target}))
+
+
+@require_POST
 def logout_view(request):
-    """
-    Выход из системы (Single Logout).
-    Завершает сессию внутри Django и делает редирект в Keycloak,
-    чтобы там тоже закрыть авторизацию и вернуть пользователя на главную.
-    """
     id_token = request.session.get('oidc_id_token')
-    # Сбрасываем локальную джанговскую сессию
     logout(request)
-
-    # Готовим параметры для Keycloak по стандарту OIDC RP-Initiated Logout
-    redirect_uri = request.build_absolute_uri('/')
     if id_token:
         params = {
-            'post_logout_redirect_uri': redirect_uri,
-            'client_id': settings.OIDC_RP_CLIENT_ID,  # обязательно для Keycloak 26
+            'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
+            'client_id': settings.OIDC_RP_CLIENT_ID,
             'id_token_hint': id_token,
         }
-        keycloak_logout_url = f"{settings.OIDC_OP_LOGOUT_ENDPOINT}?{urlencode(params)}"
-        return redirect(keycloak_logout_url)
-
-    # Если входа через Keycloak не было (локальная сессия), сразу перенаправляем на главную
+        return redirect(settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode(params))
     return redirect('/')
 
 

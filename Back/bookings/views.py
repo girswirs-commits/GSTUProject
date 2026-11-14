@@ -8,7 +8,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from django.http import HttpResponseBadRequest, HttpResponseForbidden
+from django.views.decorators.http import require_POST
 from .models import Booking
 from .forms import BookingForm
 from equipment.models import Equipment
@@ -95,30 +97,22 @@ def my_bookings(request):
 
 
 @login_required
+@require_POST
+@transaction.atomic
 def booking_cancel(request, pk):
-    """
-    Отмена бронирования.
-    Обычный пользователь может отменить только свою бронь, а админ — любую.
-    """
-    booking = get_object_or_404(Booking, pk=pk)
     is_admin = getattr(request.user, 'profile', None) and request.user.profile.is_admin
-
-    # Проверка прав: чужие брони отменять нельзя, если ты не админ
-    if booking.user != request.user and not is_admin:
-        messages.error(request, "У вас нет прав для отмены этого бронирования.")
-        return redirect('bookings:my_bookings')
-
-    # Отменить можно только активную бронь (выданное на руки оборудование отменить нельзя — его надо вернуть)
-    if booking.status != 'active':
-        messages.warning(request, f"Нельзя отменить бронирование со статусом '{booking.get_status_display()}'.")
-        return redirect('bookings:my_bookings')
-
-    booking.status = 'cancelled'
-    booking.save()
-    messages.success(request, f"Бронирование #{booking.id} успешно отменено.")
-
-    # Если действие совершал админ из панели управления — возвращаем его туда
-    if is_admin and request.GET.get('from_admin'):
+    queryset = Booking.objects.select_for_update()
+    if not is_admin:
+        queryset = queryset.filter(user=request.user)
+    booking = get_object_or_404(queryset, pk=pk)
+    if booking.status == 'active':
+        # Отмена не должна повторно валидировать создание: даже заблокированный
+        # пользователь вправе освободить собственную бронь.
+        Booking.objects.filter(pk=pk).update(status='cancelled')
+        messages.success(request, f'Бронирование #{pk} отменено.')
+    else:
+        messages.warning(request, 'Отменить можно только активную бронь.')
+    if is_admin and request.POST.get('from_admin'):
         return redirect('bookings:admin_bookings')
     return redirect('bookings:my_bookings')
 
@@ -164,36 +158,20 @@ def admin_bookings(request):
 
 
 @login_required
+@require_POST
+@transaction.atomic
 def booking_status_action(request, pk, action):
-    """
-    Быстрые действия администратора по выдаче и возврату оборудования:
-    - issue: студент пришел в лабораторию и забрал прибор (active -> issued)
-    - return: студент принес прибор обратно (issued -> returned)
-    """
-    # Проверяем, что запрос делает именно администратор
     profile = getattr(request.user, 'profile', None)
     if not (profile and profile.is_admin):
-        messages.error(request, "Доступ разрешен только администраторам кафедры.")
-        return redirect('equipment:list')
-
-    booking = get_object_or_404(Booking, pk=pk)
-
-    # Выдача оборудования на руки
-    if action == 'issue':
-        if booking.status == 'active':
-            booking.status = 'issued'
-            booking.save()
-            messages.success(request, f"Оборудование #{booking.equipment.inventory_number} выдано пользователю {booking.user.email}.")
-        else:
-            messages.warning(request, f"Невозможно выдать оборудование из статуса '{booking.get_status_display()}'.")
-
-    # Возврат оборудования на склад кафедры
-    elif action == 'return':
-        if booking.status in ['issued', 'active']:
-            booking.status = 'returned'
-            booking.save()
-            messages.success(request, f"Оборудование #{booking.equipment.inventory_number} успешно принято обратно в лабораторию.")
-        else:
-            messages.warning(request, f"Невозможно вернуть оборудование из статуса '{booking.get_status_display()}'.")
-
+        return HttpResponseForbidden('Действие доступно только администратору.')
+    transitions = {'issue': ('active', 'issued'), 'return': ('issued', 'returned')}
+    if action not in transitions:
+        return HttpResponseBadRequest('Неизвестное действие.')
+    booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
+    source, target = transitions[action]
+    if booking.status == source:
+        Booking.objects.filter(pk=pk).update(status=target)
+        messages.success(request, f'Статус бронирования #{pk} изменён.')
+    else:
+        messages.warning(request, 'Действие недоступно в текущем статусе бронирования.')
     return redirect('bookings:admin_bookings')

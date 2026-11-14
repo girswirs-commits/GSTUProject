@@ -3,7 +3,12 @@
 Предотвращает показ страниц из bfcache (истории браузера) после выхода из учетной записи.
 """
 
+import time
+
+from django.contrib.auth import BACKEND_SESSION_KEY
+from django.http import HttpResponseForbidden
 from django.utils.cache import add_never_cache_headers
+from mozilla_django_oidc.middleware import SessionRefresh
 
 
 class DisableClientSideCacheMiddleware:
@@ -25,3 +30,17 @@ class DisableClientSideCacheMiddleware:
             add_never_cache_headers(response)
 
         return response
+
+
+class OIDCSessionRefresh(SessionRefresh):
+    def process_request(self, request):
+        if (
+            request.user.is_authenticated
+            and request.session.get(BACKEND_SESSION_KEY) == 'accounts.backends.KeycloakOIDCAuthenticationBackend'
+            and request.path not in self.exempt_urls
+            and request.method not in ('GET', 'HEAD', 'OPTIONS')
+            and request.session.get('oidc_id_token_expiration', 0) <= time.time()
+        ):
+            # Нельзя выполнять POST со старыми полномочиями, пока GET не обновил вход.
+            return HttpResponseForbidden('Срок подтверждения входа истёк. Обновите страницу и повторите действие.')
+        return super().process_request(request)
