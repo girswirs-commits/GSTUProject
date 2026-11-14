@@ -100,12 +100,11 @@ class UserProfile(models.Model):
         verbose_name='Пользователь'
     )
     # Идентификатор пользователя в Keycloak для быстрой синхронизации
-    keycloak_id = models.CharField(
+    keycloak_id = models.UUIDField(
         'Идентификатор Keycloak',
-        max_length=64,
         null=True,
         blank=True,
-        db_index=True
+        unique=True
     )
     # Учебная группа студента (например, ИТ-31) или отдел сотрудника
     group_name = models.CharField(

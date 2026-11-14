@@ -6,6 +6,10 @@
 """
 
 import logging
+from uuid import UUID
+
+from django.core.exceptions import SuspiciousOperation
+from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 from django.conf import settings
@@ -44,16 +48,13 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
     def filter_users_by_claims(self, claims):
         """
-        Ищем пользователя в базе Django по email из токена Keycloak.
-        По ТЗ email — это наш главный уникальный идентификатор.
+        Ищем пользователя по UUID из проверенного sub одного настроенного issuer.
         """
-        email = claims.get('email')
-        if not email:
-            logger.warning("В данных токена Keycloak нет поля 'email'.")
-            return self.UserModel.objects.none()
-
-        # Ищем совпадение без учета регистра (email__iexact)
-        return self.UserModel.objects.filter(email__iexact=email)
+        try:
+            subject = UUID(claims['sub'])
+        except (KeyError, ValueError, TypeError, AttributeError):
+            raise SuspiciousOperation('В OIDC claims отсутствует корректный UUID sub.')
+        return self.UserModel.objects.filter(profile__keycloak_id=subject)
 
     def _extract_roles(self, claims):
         """
@@ -87,6 +88,7 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
         return set(roles)
 
+    @transaction.atomic
     def _sync_user_data(self, user, claims):
         """
         Обновляем поля пользователя в Django на основе свежих данных из Keycloak.
@@ -99,7 +101,16 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             if len(parts) > 1 and not last_name:
                 last_name = parts[1]
 
-        sub = claims.get('sub')  # это уникальный UUID пользователя в Keycloak
+        subject = UUID(claims['sub'])
+        profile = user.profile
+        if profile.keycloak_id != subject:
+            raise SuspiciousOperation('UUID не совпадает с привязкой пользователя.')
+        email = claims.get('email', '').strip().lower()
+        if not email or self.UserModel.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            raise SuspiciousOperation('Email недоступен для этого UUID.')
+        user.email = email
+        user.username = email
+        user.set_unusable_password()
 
         # Если имя или фамилия поменялись — обновляем
         if first_name and user.first_name != first_name:
@@ -121,8 +132,6 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         profile = getattr(user, 'profile', None)
         if profile:
             profile.role = 'admin' if is_admin else 'user'
-            if sub:
-                profile.keycloak_id = sub
             # Если пришла группа (из атрибутов Keycloak) — сохраняем её
             group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
             if group_name:
@@ -130,27 +139,15 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             profile.save()
 
     def create_user(self, claims):
-        """
-        Создаем нового пользователя в Django, если он зашел через Keycloak впервые.
-        """
-        email = claims.get('email')
-        first_name = claims.get('given_name', '')
-        last_name = claims.get('family_name', '')
-
-        user = self.UserModel.objects.create_user(
-            email=email,
-            username=email,
-            first_name=first_name,
-            last_name=last_name
-        )
-        self._sync_user_data(user, claims)
-        logger.info(f"Создан новый пользователь из Keycloak: {email}")
-        return user
+        raise SuspiciousOperation('Пользователь должен быть предварительно импортирован или привязан.')
 
     def update_user(self, user, claims):
         """
         Обновляем уже существующего пользователя при каждом повторном входе.
         """
-        self._sync_user_data(user, claims)
+        try:
+            self._sync_user_data(user, claims)
+        except IntegrityError as exc:
+            raise SuspiciousOperation('Конфликт email при обновлении пользователя.') from exc
         logger.info(f"Обновлены данные пользователя из Keycloak: {user.email}")
         return user
