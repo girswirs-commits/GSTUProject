@@ -1,35 +1,31 @@
-# Список всех библиотек (пакетов), необходимых для работы нашего проекта.
-# Устанавливаются одной командой: pip install -r requirements.txt
-
-# Сам веб-фреймворк Django
-Django>=5.1,<6.2
-
-# Драйвер для подключения Django к базе данных PostgreSQL
-psycopg2-binary>=2.9.9
-
-# Библиотека для авторизации пользователей через Keycloak по протоколу OpenID Connect (SSO)
-mozilla-django-oidc>=5.0.0
-
-# Клиент для управления Keycloak из кода Python (создание пользователей, назначение ролей через REST API)
-python-keycloak>=7.1.0
-
-# Интеграция планировщика задач с базой данных Django
-django-apscheduler>=0.7.0
-
-# Сам планировщик фоновых периодических задач (ночные автоотмены броней и автоблокировки)
-APScheduler>=3.10.0
-
-# Боевой веб-сервер для запуска Django в продакшене (WSGI HTTP Server)
-gunicorn>=22.0.0
-
-# Чтение настроек и секретов из файла .env
-python-dotenv>=1.0.0
-
-# Библиотека для отправки HTTP-запросов (нужна для связи с Keycloak)
-requests>=2.31.0
-
-# Криптографические алгоритмы для безопасной проверки подписей токенов
-cryptography>=42.0.0
-
-# Работа с JWT-токенами авторизации от Keycloak (чтение и декодирование токенов доступа)
-PyJWT>=2.8.0
+# Проверено на Python 3.12. Обновление: requirements.in -> pip freeze -> проверки.
+aiofiles==25.1.0
+anyio==4.16.0
+APScheduler==3.11.3
+asgiref==3.13.0
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+cryptography==50.0.2
+deprecation==2.1.0
+Django==6.1.3
+django-apscheduler==0.7.0
+gunicorn==27.0.1
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+jwcrypto==1.6.1
+mozilla-django-oidc==5.0.2
+packaging==26.3
+psycopg2-binary==2.9.13
+pycparser==3.12
+PyJWT==2.15.1
+python-dotenv==1.2.4
+python-keycloak==7.1.1
+requests==2.34.2
+requests-toolbelt==1.0.0
+sqlparse==0.6.1
+typing_extensions==4.16.0
+tzlocal==5.4.5
+urllib3==2.8.0

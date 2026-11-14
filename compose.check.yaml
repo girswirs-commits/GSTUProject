@@ -1,0 +1,36 @@
+# Отдельный project и volume: docker compose -p gstu-check -f compose.check.yaml ...
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gstu_check
+      POSTGRES_DB: gstu_check
+      POSTGRES_PASSWORD: ${CHECK_DB_PASSWORD:?Set CHECK_DB_PASSWORD}
+    volumes:
+      - check_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U gstu_check -d gstu_check"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  checks:
+    build:
+      context: .
+      dockerfile: Back/Dockerfile
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_USER: gstu_check
+      POSTGRES_DB: gstu_check
+      POSTGRES_PASSWORD: ${CHECK_DB_PASSWORD:?Set CHECK_DB_PASSWORD}
+      SECRET_KEY: ${CHECK_SECRET_KEY:?Set CHECK_SECRET_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >-
+      sh -ec 'pip check;
+              python manage.py check;
+              python manage.py migrate --noinput;
+              python manage.py makemigrations --check --dry-run;
+              python manage.py test tests --noinput'
+volumes:
+  check_data:
