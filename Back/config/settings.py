@@ -152,6 +152,9 @@ OIDC_STORE_ACCESS_TOKEN = True
 OIDC_STORE_ID_TOKEN = True
 OIDC_VERIFY_SSL = False  # для локальной разработки отключаем строгую проверку SSL
 
+# Доступ получают только заранее импортированные/привязанные пользователи.
+OIDC_CREATE_USER = False
+
 OIDC_RP_SCOPES = 'openid email profile'
 OIDC_CALLBACK_CLASS = 'accounts.views.CustomOIDCCallbackView'
 OIDC_AUTHENTICATE_CLASS = 'accounts.views.CustomOIDCAuthenticateView'
