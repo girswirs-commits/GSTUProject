@@ -93,9 +93,9 @@
               <td style="color: var(--text-muted); font-size: 0.85rem;">{{ b.created_at|date:"d.m.Y H:i" }}</td>
               <td>
                 {% if b.status == 'active' %}
-                  <a href="{% url 'bookings:cancel' b.id %}" class="btn btn-danger btn-sm" data-confirm="Отменить бронирование #{{ b.id }}?">
+                  <form method="post" action="{% url 'bookings:cancel' b.id %}">{% csrf_token %}<button type="submit" class="btn btn-danger btn-sm" data-confirm="Отменить бронирование #{{ b.id }}?">
                     Отменить
-                  </a>
+                  </button></form>
                 {% else %}
                   <span style="color: var(--text-light); font-size: 0.85rem;">—</span>
                 {% endif %}
