@@ -5,11 +5,26 @@
 """
 
 from django.contrib import admin
+from django.db import connection
+from django.db.utils import DatabaseError
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET
 from django.urls import path, include
 from django.shortcuts import redirect
 from accounts.views import CustomOIDCCallbackView, CustomOIDCAuthenticateView, admin_login, logout_view
 
+@require_GET
+def health(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+    except DatabaseError:
+        return JsonResponse({'status': 'unavailable'}, status=503)
+    return JsonResponse({'status': 'ok'})
+
+
 urlpatterns = [
+    path('health/', health, name='health'),
     # Стандартная административная панель Django
     path('admin/login/', admin_login, name='admin_sso_login'),
     path('admin/logout/', logout_view, name='admin_sso_logout'),

@@ -1,7 +1,7 @@
 # Отдельный project и volume: docker compose -p gstu-check -f compose.check.yaml ...
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:17.11-bookworm
     environment:
       POSTGRES_USER: gstu_check
       POSTGRES_DB: gstu_check

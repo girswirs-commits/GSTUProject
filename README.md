@@ -1,113 +1,232 @@
-# GSTUProject — Система учёта и бронирования оборудования ИТ-кафедры
+# GSTUProject - учёт и бронирование оборудования
 
-Веб-система для онлайн-бронирования лабораторного оборудования кафедры студентами и сотрудниками с централизованной авторизацией через **Keycloak 26 (OIDC SSO)** и базой данных **PostgreSQL 16**.
+Одно серверное Django-приложение: каталог, брони, заявки, Django admin и CSV.
+Шаблоны и статика находятся в Front. Вход по email через Keycloak,
+локальный пользователь связан с ним по уникальному UUID из проверенного sub.
 
----
+## Содержание
 
-## 🚀 Быстрый запуск
+- [Запуск на Windows и Linux](#запуск)
+- [Полная пошаговая инструкция](docs/local-setup.md)
+- [Адреса и первый вход](#адреса-и-первый-вход)
+- [Роли и возможности](#роли-и-возможности)
+- [Импорт CSV](#импорт-csv)
+- [Компоненты и данные](#компоненты-и-данные)
+- [Переменные окружения](#переменные-окружения)
+- [Проверки](docs/checks.md)
+- [Перенос существующего стенда](docs/migration.md)
 
-Все сервисы запускаются одной командой через Docker Compose:
+## Запуск
 
-```bash
-# 1. Создать файл настроек из шаблона (если ещё не создан)
-copy .env.example .env   # для Windows (на Linux: cp .env.example .env)
+Нужны Docker Engine с Compose v2.20+ и Python 3.10+ для вспомогательных скриптов.
+В контейнере приложения используется Python 3.12. На Windows запустите Docker
+Desktop с WSL 2 и Linux containers. Все команды выполняются из корня GSTUProject.
 
-# 2. Запустить проект
-docker compose up --build -d
+Windows PowerShell:
+
+```powershell
+py -3 scripts/init_env.py
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 300
+docker compose ps --all
 ```
 
----
+Linux:
 
-## 🔗 Ссылки и учётные записи
+```bash
+python3 scripts/init_env.py
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 300
+docker compose ps --all
+```
 
-| Раздел | Ссылка |
-| :--- | :--- |
-| **Каталог оборудования (Главная)** | [http://localhost:8000/](http://localhost:8000/) |
-| **Вход в систему (Keycloak SSO)** | [http://localhost:8000/accounts/login/](http://localhost:8000/accounts/login/) |
-| **Личный кабинет / Мои брони** | [http://localhost:8000/bookings/my/](http://localhost:8000/bookings/my/) |
-| **Управление выдачей (Лаборант)** | [http://localhost:8000/bookings/manage/](http://localhost:8000/bookings/manage/) |
-| **Импорт пользователей из CSV** | [http://localhost:8000/csv/upload/](http://localhost:8000/csv/upload/) |
-| **Django Admin** | [http://localhost:8000/admin/](http://localhost:8000/admin/) |
-| **Консоль Keycloak** | [http://localhost:8080/admin/](http://localhost:8080/admin/) |
+Ожидается: db, keycloak и web healthy; worker и scheduler работают;
+setup завершился с кодом 0. Первая сборка скачивает образы и зависимости.
+Генератор создаёт .env со случайными секретами и не перезаписывает существующий.
+На Linux файл получает права 0600; на Windows доступ определяется ACL каталога.
+Полный `docker compose config` выводит секреты, поэтому используется --quiet.
 
-### Авторизация и доступ:
-
-* **Вход и регистрация:** осуществляются через единую систему аутентификации Keycloak (кнопка «Войти» на сайте). Новые пользователи регистрируются самостоятельно или импортируются через CSV.
-* **Мастер-панель Keycloak:** [http://localhost:8080/admin/](http://localhost:8080/admin/) (логин: `admin`, пароль: `admin`). Здесь администратор управляет ролями пользователей (`admin` / `user`) и настройками почты.
-* **Администратор системы:** пользователь с ролью `admin` получает доступ к управлению бронированиями, импорту CSV и Django Admin.
-
----
-
-## 🛠 Технологический стек
-
-* **Бэкенд:** Python 3.12, Django 6.1.3, Gunicorn
-* **СУБД:** PostgreSQL 16 (`btree_gist` + `ExclusionConstraint` для аппаратной защиты от накладок брони)
-* **Авторизация:** Keycloak 26.1 (OpenID Connect / OIDC, JWT RS256, Single Sign-Out)
-* **Фоновые задачи:** APScheduler (ночная автоотмена невостребованных броней в 00:05 и блокировка должников в 00:10)
-* **Фронтенд:** Django Templates, Vanilla JS, чистый адаптивный CSS3 (без сторонних фреймворков и CDN)
-* **Инфраструктура:** Docker & Docker Compose
-
----
-
-## 👥 Роли и возможности
-
-### Студент (`user`):
-* Просмотр каталога и доступности оборудования.
-* Онлайн-бронирование техники на срок **до 3 дней** (не более 2 активных броней одновременно).
-* Просмотр и отмена своих бронирований в личном кабинете.
-* Подача заявок на закупку или ремонт оборудования.
-
-### Лаборант / Администратор (`admin`):
-* Журнал выдачи оборудования: кнопки в один клик **«Выдать на руки»** и **«Принять возврат»**.
-* Управление каталогом приборов и категориями через Django Admin.
-* Массовый импорт пользователей кафедры из CSV с автосозданием аккаунтов в Keycloak.
-* Рассмотрение заявок студентов на закупку/ремонт.
-* Бронирование оборудования на срок до 14 дней.
-
----
-
-## 📁 Структура проекта
+Если порты заняты, создайте отдельное окружение до первого запуска:
 
 ```text
-GSTUProject/
-├── docker-compose.yml              # Описание контейнеров: PostgreSQL, Keycloak, Django
-├── .env.example                    # Образец настроек окружения
-├── users_sample.csv                # Шаблон CSV для импорта пользователей
-├── test_users_to_upload.csv        # Готовый файл с тестовыми пользователями для проверки
-├── init-scripts/01-init.sql        # Инициализация БД PostgreSQL и btree_gist
-├── keycloak/realm-export.json      # Настройки реалма Keycloak 'gstu'
-│
-├── Front/                          # Фронтенд
-│   ├── static/                     # Стили (style.css) и скрипты (main.js)
-│   └── templates/                  # HTML-шаблоны страниц
-│
-└── Back/                           # Бэкенд на Django
-    ├── accounts/                   # Пользователи, профили, роли, OIDC-бэкенд
-    ├── equipment/                  # Оборудование, категории, заявки
-    ├── bookings/                   # Бронирование с проверкой пересечений дат
-    ├── notifications/              # Планировщик фоновых задач APScheduler
-    ├── keycloak_sync/              # Клиент Keycloak Admin REST API
-    └── csv_import/                 # Загрузка и обработка CSV-файлов
+python3 scripts/init_env.py --output .env.demo --web-port 8001 --keycloak-port 8081 --project-name gstu-demo-2
+docker compose --env-file .env.demo up -d --build --wait --wait-timeout 300
 ```
 
----
+На Windows замените python3 на py -3. Во всех следующих командах этого стенда
+также указывайте --env-file .env.demo. APP_ORIGIN и KEYCLOAK_SERVER_URL должны
+содержать localhost с теми же портами. Для входа используйте localhost,
+чтобы callback точно совпал с настройкой клиента.
 
-## 💻 Полезные команды
+## Адреса и первый вход
+
+| Раздел | Адрес по умолчанию |
+| --- | --- |
+| Каталог | http://localhost:8000/equipment/ |
+| Вход | http://localhost:8000/accounts/login/ |
+| Мои брони | http://localhost:8000/bookings/my/ |
+| Управление выдачей | http://localhost:8000/bookings/manage/ |
+| CSV | http://localhost:8000/csv-import/upload/ |
+| Django admin | http://localhost:8000/admin/ |
+| Keycloak admin | http://localhost:8080/admin/ |
+| Проверка web и БД | http://localhost:8000/health/ |
+
+Откройте .env локально: APP_ADMIN_EMAIL - логин администратора приложения,
+APP_ADMIN_PASSWORD - его первый временный пароль. При первом входе Keycloak
+попросит установить новый пароль. Начальный пароль из .env после этого не подходит.
+setup сверяет UUID и роль admin через служебный API, сохраняя локальную привязку.
+Повторный запуск сохраняет UUID и не сбрасывает пароль.
+
+KC_BOOTSTRAP_ADMIN_USERNAME и KC_BOOTSTRAP_ADMIN_PASSWORD относятся к отдельной
+технической учётке консоли Keycloak в master. Для управления пользователями
+выберите realm gstu. Роль admin приложения сама по себе не даёт прав в master.
+
+Django admin использует тот же SSO. Пароли пользователей вводятся в Keycloak,
+локальный password-вход отключён. Выход завершает сессии Django и Keycloak.
+Полномочия открытой сессии подтверждаются через OIDC каждые 5 минут или раньше,
+если истёк ID token. При запросе POST с истёкшим подтверждением обновите страницу
+и повторите действие.
+
+## Роли и возможности
+
+Сохраняются две роли исходного приложения:
+
+| Роль | Возможности |
+| --- | --- |
+| user | Каталог, свои брони и отмена, заявки, личный кабинет. До 3 календарных дней и не более 2 активных/выданных броней. |
+| admin | Все брони, выдача/возврат/отмена, каталог, рассмотрение заявок и блокировки. До 14 календарных дней. |
+
+admin получает is_staff и ограниченную группу Django permissions, без superuser.
+Через эту группу нельзя менять UUID, роли, пароли и права других пользователей.
+При следующем подтверждённом входе отзыв admin снимает staff и permissions.
+Специальных email с административными правами нет.
+
+В FT_NFT_trebovaniya.md указаны рабочие дни студента и отдельный срок преподавателя,
+а раздел ролей и README исходного проекта описывают user/admin. Изменение этих
+бизнес-правил требует отдельного согласования; роль teacher не добавлена.
+
+## Импорт CSV
+
+Администратор загружает файл через страницу CSV. Формат есть в users_sample.csv:
+
+```csv
+email,first_name,last_name,role,group_name
+ivan@example.test,Иван,Иванов,user,ИТ-31
+petr@example.test,Пётр,Петров,user,Кафедра ИТ
+```
+
+Обязательны первые четыре колонки; group_name можно опустить. UTF-8/BOM или
+cp1251, разделитель запятая или точка с запятой. До 1000 записей и 5 МБ.
+Email нормализуется, дубликаты и неполные строки отклоняются до сохранения.
+Пароли в CSV не принимаются. Для admin используется отдельная настройка роли
+в Keycloak и явная [команда привязки](docs/checks.md#служебный-клиент-и-явная-привязка).
+
+Импорт сохраняет пользователей и задания в одной транзакции. Worker создаёт
+аккаунты через gstu-provisioner. Страница показывает pending/synced/failed,
+попытки и последнюю ошибку. При недоступности Keycloak задания остаются в БД.
+Разовый проход и ручной повтор после исправления ошибки:
+
+```text
+docker compose exec worker python manage.py process_sync_jobs --once
+docker compose exec worker python manage.py process_sync_jobs --once --retry-failed
+```
+
+Известный UUID используется повторно. Если после сбоя создания email уже занят,
+оператор сверяет UUID и роль в Keycloak и явно связывает профиль командой
+bind_keycloak_user. Автоматического присвоения аккаунта по одному email нет.
+
+Когда статус synced, оператор выдаёт первый пароль:
+
+```text
+docker compose exec worker python manage.py set_initial_password --email person@example.test
+```
+
+Команда один раз показывает случайный временный пароль. Передайте его пользователю
+защищённым способом. Keycloak потребует смену при первом входе. Пароль не хранится
+в Django, outbox или отчёте. Повтор CSV сохраняет UUID, историю и действующий пароль.
+Повторная выдача допускается явным флагом --reset.
+
+## Компоненты и данные
+
+| Компонент | Назначение |
+| --- | --- |
+| db | PostgreSQL 17.11, одна БД gstu, постоянный volume demo_data_v2 |
+| keycloak | Оптимизированный Keycloak 26.8.1 с realm gstu |
+| setup | Один запуск миграций, демонстрационного каталога и привязки admin |
+| web | Django 6.1.3, Gunicorn с 2 workers, WhiteNoise для статики |
+| worker | Очередь синхронизации CSV, тот же код и образ Django |
+| scheduler | Две ночные задачи, явный отдельный процесс того же Django |
+
+Django подключается ролью gstu_app к схеме app, Keycloak - gstu_keycloak к схеме
+keycloak. Чтение чужой схемы запрещено. btree_gist заранее устанавливает postgres;
+роль приложения не имеет SUPERUSER/CREATEDB/CREATEROLE. БД наружу не публикуется.
+Web и Keycloak публикуют порты только на 127.0.0.1. Отдельного frontend-контейнера
+для серверных шаблонов нет.
+
+Остановка и повторный запуск с сохранением данных:
+
+```text
+docker compose down
+docker compose up -d --wait --wait-timeout 300
+```
+
+Не используйте down --volumes для обычной остановки: эта команда удаляет данные.
+Новый том demo_data_v2 отделён от старого postgres_data. Существующие данные
+автоматически не переносятся, порядок перехода описан в docs/migration.md.
+
+Диагностика:
+
+```text
+docker compose logs --tail=100 setup web
+docker compose logs --tail=100 keycloak worker scheduler
+docker compose exec web python manage.py check
+```
+
+## Переменные окружения
+
+| Переменная | Назначение |
+| --- | --- |
+| COMPOSE_PROJECT_NAME | Имя отдельного стенда и его volume |
+| WEB_PORT, KEYCLOAK_PORT | Опубликованные localhost-порты |
+| APP_ORIGIN, KEYCLOAK_SERVER_URL | Внешние адреса Django и issuer Keycloak |
+| SECRET_KEY | Подпись Django session |
+| POSTGRES_ADMIN_PASSWORD | Обслуживание PostgreSQL; приложению не передаётся |
+| APP_DB_PASSWORD, KEYCLOAK_DB_PASSWORD | Независимые пароли ролей БД |
+| OIDC_RP_CLIENT_SECRET | Конфиденциальный browser client gstu-app |
+| KEYCLOAK_SERVICE_CLIENT_SECRET | gstu-provisioner, только client_credentials |
+| APP_ADMIN_EMAIL, APP_ADMIN_PASSWORD | Начальный admin приложения и временный пароль |
+| KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD | Отдельный начальный admin Keycloak |
+| LOAD_DEMO_DATA | true создаёт пример каталога; false для переноса своего каталога |
+| DEBUG, ALLOWED_HOSTS | По умолчанию false и localhost,127.0.0.1 |
+
+Compose задаёт внутренние адреса db:5432 и keycloak:8080. Проверяемый issuer
+остаётся внешним KEYCLOAK_SERVER_URL/realms/gstu. TLS verify включён, timeout 10 с.
+Секреты передаются при запуске и не входят в образы. Изменение .env не меняет
+пароли существующих PostgreSQL-ролей или уже импортированного realm.
+
+## Сквозная проверка на новом стенде
+
+Создайте отдельный project и свободные порты. Скрипт создаёт тестовые аккаунты
+и брони, проверяет отказ Keycloak и останавливает/поднимает только этот project.
+
+Linux:
 
 ```bash
-# Пакетная синхронизация пользователей Django с Keycloak:
-docker compose exec web python manage.py sync_users
-
-# Просмотр логов:
-docker compose logs -f web
-docker compose logs -f keycloak
-
-# Перезапуск сервисов:
-docker compose restart
-
-# Остановка:
-docker compose down
-
-# ПОЛНЫЙ сброс базы данных до начального состояния:
-docker compose down -v && docker compose up -d
+python3 scripts/init_env.py --output .env.check --web-port 18010 --keycloak-port 18090 --project-name gstu-demo-verify-local
+docker compose --env-file .env.check up -d --build --wait --wait-timeout 300
+python3 scripts/smoke_demo.py --env-file .env.check --restart
 ```
+
+Windows PowerShell:
+
+```powershell
+py -3 scripts/init_env.py --output .env.check --web-port 18010 --keycloak-port 18090 --project-name gstu-demo-verify-local
+docker compose --env-file .env.check up -d --build --wait --wait-timeout 300
+py -3 scripts/smoke_demo.py --env-file .env.check --restart
+```
+
+Ожидаются строки OK для всех этапов и `complete demonstration passed`.
+При повторе на том же тестовом project после смены первого пароля используйте
+--reset-demo-admin. Он работает только для имён gstu-demo-verify-* и сбрасывает
+пароль только начального тестового admin. Для обычного стенда этот флаг не нужен.
+Подробности модульных проверок и проверенного окружения - в docs/checks.md.

@@ -19,16 +19,13 @@ else:
     load_dotenv(BASE_DIR / '.env')
 
 # Секретный ключ для подписи сессий и кук (в проде обязательно менять)
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-gstu-project-secret-key-change-in-production-12345'
-)
+SECRET_KEY = os.environ['SECRET_KEY']
 
 # Режим отладки: True для разработки, чтобы видеть ошибки, False для продакшна
-DEBUG = os.environ.get('DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEBUG = os.environ.get('DEBUG', 'false').lower() in ('true', '1', 'yes')
 
 # Разрешенные хосты (откуда можно слать запросы к сайту)
-allowed_hosts_env = os.environ.get('ALLOWED_HOSTS', '*')
+allowed_hosts_env = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 if allowed_hosts_env == '*':
     ALLOWED_HOSTS = ['*']
 else:
@@ -61,6 +58,7 @@ INSTALLED_APPS = [
 # Промежуточные слои (middleware): обработка безопасности, сессий и CSRF
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -110,7 +108,7 @@ AUTH_USER_MODEL = 'accounts.User'
 db_host = os.environ.get('POSTGRES_HOST', 'localhost')
 db_name = os.environ.get('POSTGRES_DB', 'gstu_db')
 db_user = os.environ.get('POSTGRES_USER', 'gstu_user')
-db_password = os.environ.get('POSTGRES_PASSWORD', 'gstu_password')
+db_password = os.environ.get('POSTGRES_PASSWORD', '')
 db_port = os.environ.get('POSTGRES_PORT', '5432')
 
 DATABASES = {
@@ -137,7 +135,7 @@ KEYCLOAK_REALM = os.environ.get('KEYCLOAK_REALM', 'gstu')
 KEYCLOAK_URL = f"{KEYCLOAK_SERVER_URL}/realms/{KEYCLOAK_REALM}"
 
 OIDC_RP_CLIENT_ID = os.environ.get('OIDC_RP_CLIENT_ID', 'gstu-app')
-OIDC_RP_CLIENT_SECRET = os.environ.get('OIDC_RP_CLIENT_SECRET', 'gstu-secret')
+OIDC_RP_CLIENT_SECRET = os.environ.get('OIDC_RP_CLIENT_SECRET', '')
 OIDC_RP_SIGN_ALGO = 'RS256'  # криптографический алгоритм подписи токенов
 
 # Адреса эндпоинтов авторизации, выдачи токенов и выхода
@@ -204,6 +202,11 @@ APSCHEDULER_RUN_NOW_TIMEOUT = 25
 
 # Периодическое подтверждение полномочий через OIDC, включая Django admin.
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 300
-OIDC_EXEMPT_URLS = ['/accounts/login/', '/accounts/logout/', '/admin/logout/', '/admin/login/']
+OIDC_EXEMPT_URLS = ['/health/', '/accounts/login/', '/accounts/logout/', '/admin/logout/', '/admin/login/']
 SESSION_COOKIE_AGE = 36000
 APP_ORIGIN = os.environ.get('APP_ORIGIN', 'http://localhost:8000').rstrip('/')
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}

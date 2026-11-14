@@ -12,6 +12,8 @@ from .models import UserProfile
 # Ловим событие сохранения модели пользователя (User)
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def create_or_update_user_profile(sender, instance, created, **kwargs):
+    if kwargs.get('raw'):
+        return
     # Если юзер только что создан в базе — сразу создаем ему профиль
     if created:
         UserProfile.objects.get_or_create(user=instance)

@@ -78,3 +78,14 @@ class SessionFlowTests(TestCase):
             response = self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_provider_rejecting_code_is_auth_error_not_network_unavailability(self):
+        from requests import Response
+        from requests.exceptions import HTTPError
+        self.client.get('/oidc/authenticate/')
+        state = next(iter(self.client.session['oidc_states']))
+        rejected = Response()
+        rejected.status_code = 400
+        with patch('mozilla_django_oidc.views.auth.authenticate', side_effect=HTTPError(response=rejected)):
+            response = self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'})
+        self.assertEqual(response.status_code, 400)

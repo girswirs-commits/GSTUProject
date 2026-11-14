@@ -39,3 +39,11 @@ class ApplicationSmokeTests(TestCase):
             Booking.objects.bulk_create([Booking(
                 user=self.user, equipment=self.equipment, start_date=today, end_date=today,
             )])
+
+    def test_health_requires_working_database(self):
+        from unittest.mock import patch
+        from django.db.utils import OperationalError
+        self.assertEqual(self.client.get('/health/').json(), {'status': 'ok'})
+        with patch('config.urls.connection.cursor', side_effect=OperationalError):
+            response = self.client.get('/health/')
+        self.assertEqual(response.status_code, 503)

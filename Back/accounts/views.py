@@ -51,8 +51,11 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
             return super().get(request)
         except RequestException as exc:
             # Текст HTTP-ошибки библиотеки может содержать body token endpoint.
-            logger.warning('Ошибка соединения OIDC: %s', type(exc).__name__)
+            status = exc.response.status_code if getattr(exc, 'response', None) is not None else None
+            logger.warning('Ошибка соединения OIDC: %s HTTP %s', type(exc).__name__, status)
             logout(request)
+            if status is not None and 400 <= status < 500:
+                return HttpResponse('Вход отклонён сервером авторизации. Повторите вход.', status=400)
             return HttpResponse('Сервис входа временно недоступен. Повторите вход.', status=503)
 
 

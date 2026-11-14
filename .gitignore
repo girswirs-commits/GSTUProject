@@ -27,3 +27,11 @@ Back/db.sqlite3
 # OS
 .DS_Store
 Thumbs.db
+
+# Сгенерированные окружения и резервные копии
+.env.*
+!.env.example
+backups/
+*.dump
+*.sql.gz
+*.zip

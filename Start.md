@@ -1,13 +1,16 @@
-### Как начать работу с проектом:
+# Начало работы
 
-1. Клонировать репозиторий:
-   git clone https://github.com/girswirs-commits/GSTUProject.git
+Для запуска всего приложения откройте [полную локальную инструкцию](docs/local-setup.md).
+Краткие команды, роли и переменные находятся в [README](README.md).
+Правила веток и коммитов - в [GIT_GUIDELINES.md](GIT_GUIDELINES.md).
 
-2. При запросе:
-   - Username: ваш ник GitHub
-   - Password: ваш Personal Access Token
-   
-3. Как создать токен:
-   - Settings → Developer settings → Personal access tokens
-   - Generate new token (поставить галочку "repo")
-   - Скопировать токен
+Если исходники получаете через Git, сначала настройте доступ своего клиента
+к приватному репозиторию. Проверенный SSH-адрес:
+
+```text
+git clone git@github.com:girswirs-commits/GSTUProject.git
+cd GSTUProject
+```
+
+Для готового ZIP порядок распаковки и запуска Windows/Linux указан в локальной
+инструкции. Секреты создаются на вашем компьютере и в архив не включаются.

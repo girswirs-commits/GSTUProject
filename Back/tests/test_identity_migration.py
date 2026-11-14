@@ -49,3 +49,18 @@ class IdentityMigrationTests(TransactionTestCase):
         self.profile('one@example.test', 'broken')
         with self.assertRaisesMessage(RuntimeError, 'невалидный UUID'):
             self.migrate()
+
+    def test_old_passwords_and_privileges_are_disabled_without_replacing_users(self):
+        import secrets
+        from django.contrib.auth.hashers import make_password, is_password_usable
+        profile = self.profile('one@example.test', str(uuid4()))
+        self.User.objects.filter(pk=profile.user_id).update(
+            password=make_password(secrets.token_urlsafe(24)), is_staff=True, is_superuser=True,
+        )
+        MigrationExecutor(connection).migrate([('accounts', '0003_disable_local_passwords')])
+        from accounts.models import User
+        user = User.objects.get(pk=profile.user_id)
+        self.assertFalse(is_password_usable(user.password))
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(user.profile.pk, profile.pk)

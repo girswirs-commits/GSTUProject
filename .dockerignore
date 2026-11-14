@@ -1,5 +1,13 @@
-.git
+# В root build context попадает только исходный код двух образов.
+*
+!Back/
+!Back/**
+!Front/
+!Front/**
+!keycloak/
+!keycloak/**
 **/.env
+**/.env.*
 **/*.env
 **/.venv
 **/__pycache__
@@ -9,3 +17,8 @@
 **/media
 **/*.sqlite3
 **/.pytest_cache
+**/*.pem
+**/*.key
+**/*.sql.gz
+**/*.dump
+**/*.zip
