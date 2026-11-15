@@ -4,6 +4,8 @@
 !Back/**
 !Front/
 !Front/**
+!test_front/
+!test_front/**
 !keycloak/
 !keycloak/**
 **/.env

@@ -76,6 +76,24 @@ services:
       retries: 30
     restart: unless-stopped
 
+  liquibase:
+    image: liquibase/liquibase:4.28.0
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./liquibase_migration:/liquibase/changelog:ro
+    working_dir: /liquibase/changelog
+    command:
+      - --changelog-file=db.changelog-master.yaml
+      - --search-path=/liquibase/changelog
+      - --url=jdbc:postgresql://db:5432/gstu
+      - --username=postgres
+      - --password=${POSTGRES_ADMIN_PASSWORD}
+      - --default-schema-name=app
+      - update
+
   setup:
     <<: *django
     restart: "no"
@@ -88,6 +106,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
 
   web:
     <<: *django

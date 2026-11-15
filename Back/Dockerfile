@@ -4,6 +4,7 @@ WORKDIR /app
 COPY Back/requirements.txt /app/Back/requirements.txt
 RUN pip install --no-cache-dir -r /app/Back/requirements.txt
 COPY Front /app/Front
+COPY test_front /app/test_front
 COPY Back /app/Back
 WORKDIR /app/Back
 # collectstatic не подключается к БД и не использует рабочие секреты.
