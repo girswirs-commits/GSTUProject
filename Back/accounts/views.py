@@ -36,10 +36,13 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
     def login_success(self):
         response = super().login_success()
         self.request.session.pop('oidc_login_next', None)
-        expiration = self.request.session.get('oidc_verified_exp', 0)
-        self.request.session['oidc_id_token_expiration'] = min(
-            self.request.session['oidc_id_token_expiration'], expiration,
-        )
+        expiration = self.request.session.get('oidc_verified_exp')
+        if expiration and expiration > 0:
+            current_exp = self.request.session.get('oidc_id_token_expiration')
+            if current_exp and current_exp > 0:
+                self.request.session['oidc_id_token_expiration'] = min(current_exp, expiration)
+            else:
+                self.request.session['oidc_id_token_expiration'] = expiration
         return response
 
     def login_failure(self):
