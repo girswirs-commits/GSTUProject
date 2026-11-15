@@ -144,6 +144,27 @@ class User(models.Model):
     def has_module_perms(self, app_label):
         return self.role == 'admin'
 
+    def get_session_auth_hash(self):
+        from django.utils.crypto import salted_hmac
+        key_salt = "accounts.models.User.get_session_auth_hash"
+        value = f"{self.id}:{self.keycloak_id or ''}:{self.role}"
+        return salted_hmac(key_salt, value, algorithm="sha256").hexdigest()
+
+    def get_session_auth_fallback_hash(self):
+        return []
+
+    def has_usable_password(self):
+        return False
+
+    def set_password(self, raw_password):
+        pass
+
+    def check_password(self, raw_password):
+        return False
+
+    def set_unusable_password(self):
+        pass
+
     # Совместимость с кодом, обращающимся к user.profile.*
     @property
     def profile(self):

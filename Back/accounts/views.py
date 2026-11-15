@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import SuspiciousOperation
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -57,6 +58,16 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
             if status is not None and 400 <= status < 500:
                 return HttpResponse('Вход отклонён сервером авторизации. Повторите вход.', status=400)
             return HttpResponse('Сервис входа временно недоступен. Повторите вход.', status=503)
+        except SuspiciousOperation as exc:
+            logger.warning('Некорректное состояние OIDC сессии или повторный вход: %s', exc)
+            logout(request)
+            messages.warning(request, 'Сессия входа истекла или страница была обновлена. Пожалуйста, выполните вход заново.')
+            return redirect('accounts:login')
+        except Exception as exc:
+            logger.exception('Непредвиденная ошибка при обработке OIDC callback: %s', exc)
+            logout(request)
+            messages.error(request, 'Произошла ошибка при входе. Пожалуйста, повторите попытку.')
+            return redirect('accounts:login')
 
 
 class CustomOIDCAuthenticateView(OIDCAuthenticationRequestView):
