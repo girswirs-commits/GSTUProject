@@ -189,6 +189,14 @@ class LoanJournal(models.Model):
         self.full_clean()
         super().save(*args, **kwargs)
 
+    @property
+    def start_date(self):
+        return self.start_time.date() if self.start_time else None
+
+    @property
+    def end_date(self):
+        return self.due_time.date() if self.due_time else None
+
 
 # Алиас для обратной совместимости
 Booking = LoanJournal

@@ -19,32 +19,33 @@ def equipment_list(request):
     """
     Главный каталог оборудования лаборатории.
     Поддерживает:
-    - поиск по названию, инвентарному номеру или описанию;
+    - поиск по названию или серийному номеру;
     - фильтрацию по выбранной категории;
-    - фильтрацию по статусу (доступно, на ремонте, списано).
+    - фильтрацию по статусу (доступно, в ремонте, списано).
     """
-    # Берем только активные приборы и сразу подгружаем их категории (select_related для оптимизации)
-    queryset = Equipment.objects.filter(is_active=True).select_related('category')
+    queryset = Equipment.objects.exclude(status='blacklist').select_related('category')
 
     # 1. Поисковая строка
     q = request.GET.get('q', '').strip()
     if q:
         queryset = queryset.filter(
             Q(name__icontains=q) |
-            Q(inventory_number__icontains=q) |
-            Q(description__icontains=q)
+            Q(serial_num__icontains=q)
         )
 
-    # 2. Фильтр по категории (по slug)
-    category_slug = request.GET.get('category')
+    # 2. Фильтр по категории
+    category_id = request.GET.get('category')
     current_category = None
-    if category_slug:
-        current_category = get_object_or_404(Category, slug=category_slug)
-        queryset = queryset.filter(category=current_category)
+    if category_id:
+        try:
+            current_category = Category.objects.get(pk=category_id)
+            queryset = queryset.filter(category=current_category)
+        except (Category.DoesNotExist, ValueError):
+            pass
 
     # 3. Фильтр по статусу прибора
     status_filter = request.GET.get('status')
-    if status_filter in ('available', 'maintenance', 'written_off'):
+    if status_filter in ('available', 'reserved', 'issued', 'repair', 'blacklist'):
         queryset = queryset.filter(status=status_filter)
 
     categories = Category.objects.all()
@@ -61,16 +62,14 @@ def equipment_list(request):
 def equipment_detail(request, pk):
     """
     Страница конкретного прибора.
-    Показывает полное описание, характеристики и календарь занятости:
-    студент сразу видит, на какие даты прибор уже забронирован другими.
+    Показывает полное описание, характеристики и расписание занятости.
     """
     equipment = get_object_or_404(Equipment.objects.select_related('category'), pk=pk)
 
-    # Достаем все актуальные и будущие бронирования этой железки
-    active_bookings = equipment.bookings.filter(
-        status__in=['active', 'issued'],
-        end_date__gte=timezone.now().date()
-    ).order_by('start_date')
+    # Достаем все актуальные бронирования этой единицы
+    active_bookings = equipment.loans.filter(
+        status__in=['reserved', 'issued']
+    ).order_by('start_time')
 
     return render(request, 'equipment/detail.html', {
         'equipment': equipment,

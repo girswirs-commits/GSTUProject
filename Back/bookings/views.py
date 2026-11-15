@@ -37,8 +37,8 @@ def booking_create(request):
     equipment_id = request.GET.get('equipment')
     if equipment_id:
         try:
-            initial_equipment = Equipment.objects.get(pk=equipment_id, is_active=True)
-        except Equipment.DoesNotExist:
+            initial_equipment = Equipment.objects.get(pk=equipment_id)
+        except (Equipment.DoesNotExist, ValueError):
             pass
 
     # Если пользователь нажал кнопку отправки формы (POST)
@@ -49,11 +49,11 @@ def booking_create(request):
                 # Создаем объект, но пока не сохраняем в базу, чтобы привязать автора
                 booking = form.save(commit=False)
                 booking.user = request.user
-                booking.status = 'active'
+                booking.status = 'reserved'
                 booking.save()
                 messages.success(
                     request,
-                    f"Оборудование '{booking.equipment.name}' успешно забронировано с {booking.start_date} по {booking.end_date}!"
+                    f"Бронирование успешно оформлено с {booking.start_date} по {booking.end_date}!"
                 )
                 return redirect('bookings:my_bookings')
             except ValidationError as e:
@@ -80,14 +80,13 @@ def my_bookings(request):
     """
     Личный кабинет пользователя: список всех его бронирований (активных, завершенных, отмененных).
     """
-    # Достаем все брони текущего пользователя с оптимизацией запросов
-    bookings_qs = request.user.bookings.select_related(
-        'equipment', 'equipment__category'
-    ).order_by('-created_at')
+    bookings_qs = request.user.loans.select_related(
+        'equipment', 'equipment__category', 'inventory_batch'
+    ).order_by('-start_time')
 
     # Если пользователь выбрал фильтр по статусу (например, 'только активные')
     status_filter = request.GET.get('status')
-    if status_filter in ['active', 'issued', 'returned', 'cancelled', 'expired']:
+    if status_filter in ['reserved', 'issued', 'returned', 'cancelled', 'overdue']:
         bookings_qs = bookings_qs.filter(status=status_filter)
 
     return render(request, 'bookings/my_bookings.html', {
@@ -105,9 +104,7 @@ def booking_cancel(request, pk):
     if not is_admin:
         queryset = queryset.filter(user=request.user)
     booking = get_object_or_404(queryset, pk=pk)
-    if booking.status == 'active':
-        # Отмена не должна повторно валидировать создание: даже заблокированный
-        # пользователь вправе освободить собственную бронь.
+    if booking.status == 'reserved':
         Booking.objects.filter(pk=pk).update(status='cancelled')
         messages.success(request, f'Бронирование #{pk} отменено.')
     else:
@@ -131,12 +128,12 @@ def admin_bookings(request):
 
     # Загружаем все брони сразу с данными по приборам и пользователям
     bookings_qs = Booking.objects.select_related(
-        'equipment', 'equipment__category', 'user', 'user__profile'
-    ).order_by('-created_at')
+        'equipment', 'equipment__category', 'inventory_batch', 'user'
+    ).order_by('-start_time')
 
     # Фильтрация по статусу
     status_filter = request.GET.get('status')
-    if status_filter in ['active', 'issued', 'returned', 'cancelled', 'expired']:
+    if status_filter in ['reserved', 'issued', 'returned', 'cancelled', 'overdue']:
         bookings_qs = bookings_qs.filter(status=status_filter)
 
     # Поиск по названию оборудования, инвентарному номеру или email пользователя
@@ -145,7 +142,7 @@ def admin_bookings(request):
         bookings_qs = bookings_qs.filter(
             equipment__name__icontains=search_query
         ) | bookings_qs.filter(
-            equipment__inventory_number__icontains=search_query
+            equipment__serial_num__icontains=search_query
         ) | bookings_qs.filter(
             user__email__icontains=search_query
         )
@@ -164,7 +161,7 @@ def booking_status_action(request, pk, action):
     profile = getattr(request.user, 'profile', None)
     if not (profile and profile.is_admin):
         return HttpResponseForbidden('Действие доступно только администратору.')
-    transitions = {'issue': ('active', 'issued'), 'return': ('issued', 'returned')}
+    transitions = {'issue': ('reserved', 'issued'), 'return': ('issued', 'returned')}
     if action not in transitions:
         return HttpResponseBadRequest('Неизвестное действие.')
     booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)

@@ -26,6 +26,10 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def slug(self):
+        return str(self.id)
+
 
 class Equipment(models.Model):
     """
@@ -87,6 +91,14 @@ class Equipment(models.Model):
     @property
     def inventory_number(self):
         return self.serial_num
+
+    @property
+    def description(self):
+        return f"Инвентарный номер: {self.serial_num}. Состояние: {self.get_condition_display()}."
+
+    @property
+    def is_active(self):
+        return self.status != 'blacklist'
 
 
 class InventoryBatch(models.Model):

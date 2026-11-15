@@ -160,3 +160,7 @@ class User(models.Model):
     @property
     def block_reason(self):
         return self.blocked_reason
+
+    @property
+    def bookings(self):
+        return self.loans
