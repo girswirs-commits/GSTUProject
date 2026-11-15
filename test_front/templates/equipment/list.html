@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+
+{% block title %}Каталог оборудования — GSTUProject{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+  <div>
+    <h1 style="font-size: 1.75rem; font-weight: 700;">Каталог оборудования кафедры ИТ</h1>
+    <p style="color: var(--text-muted); font-size: 0.95rem;">
+      Лабораторные комплекты, микроконтроллеры, приборы и вычислительные модули
+    </p>
+  </div>
+  <div style="display: flex; gap: 0.75rem;">
+    {% if user.is_authenticated and not is_user_blocked %}
+      <a href="{% url 'bookings:create' %}" class="btn btn-primary">
+        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        Оформить бронирование
+      </a>
+    {% endif %}
+    <a href="{% url 'equipment:request_create' %}" class="btn btn-secondary">
+      Подать заявку на закупку / ремонт
+    </a>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  <div style="flex: 1; min-width: 250px;">
+    <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Поиск по названию, инвентарному номеру или описанию...">
+  </div>
+
+  <div class="filter-group">
+    <label for="category-select" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Категория:</label>
+    <select name="category" id="category-select" class="form-select" onchange="this.form.submit()" style="min-width: 180px;">
+      <option value="">Все категории</option>
+      {% for cat in categories %}
+        <option value="{{ cat.slug }}" {% if current_category.slug == cat.slug %}selected{% endif %}>
+          {{ cat.name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="filter-group">
+    <label for="status-select" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Статус:</label>
+    <select name="status" id="status-select" class="form-select" onchange="this.form.submit()">
+      <option value="">Любое состояние</option>
+      <option value="available" {% if selected_status == 'available' %}selected{% endif %}>Доступно</option>
+      <option value="maintenance" {% if selected_status == 'maintenance' %}selected{% endif %}>На обслуживании</option>
+      <option value="written_off" {% if selected_status == 'written_off' %}selected{% endif %}>Списано</option>
+    </select>
+  </div>
+
+  <button type="submit" class="btn btn-secondary">Найти</button>
+  {% if search_query or current_category or selected_status %}
+    <a href="{% url 'equipment:list' %}" class="btn btn-secondary" style="color: var(--text-muted);">Сброс</a>
+  {% endif %}
+</form>
+
+{% if equipment_list %}
+  <div class="grid-catalog">
+    {% for eq in equipment_list %}
+      <div class="equipment-card">
+        <div class="equipment-card-header">
+          <div>
+            <span style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">
+              {{ eq.category.name }}
+            </span>
+            <h3 style="margin-top: 0.2rem;">
+              <a href="{% url 'equipment:detail' eq.id %}" class="equipment-title">{{ eq.name }}</a>
+            </h3>
+          </div>
+          <span class="equipment-inv">#{{ eq.inventory_number }}</span>
+        </div>
+
+        <p class="equipment-desc">{{ eq.description|default:"Техническое описание отсутствует." }}</p>
+
+        <div class="equipment-footer">
+          <span class="badge badge-{{ eq.status }}">{{ eq.get_status_display }}</span>
+
+          <div style="display: flex; gap: 0.5rem;">
+            <a href="{% url 'equipment:detail' eq.id %}" class="btn btn-secondary btn-sm">Детали</a>
+            {% if eq.is_available %}
+              {% if user.is_authenticated %}
+                {% if not is_user_blocked %}
+                  <a href="{% url 'bookings:create' %}?equipment={{ eq.id }}" class="btn btn-primary btn-sm">Забронировать</a>
+                {% endif %}
+              {% else %}
+                <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm">Войти и забронировать</a>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="text-align: center; padding: 3rem;">
+    <p style="color: var(--text-muted); font-size: 1.1rem;">Оборудование не найдено по заданным критериям фильтрации.</p>
+    <a href="{% url 'equipment:list' %}" class="btn btn-secondary" style="margin-top: 1rem;">Показать все оборудование</a>
+  </div>
+{% endif %}
+{% endblock %}
