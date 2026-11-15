@@ -30,6 +30,9 @@ urlpatterns = [
     path('admin/logout/', logout_view, name='admin_sso_logout'),
     path('admin/', admin.site.urls),
 
+    # JSON REST API
+    path('api/', include('api.urls')),
+
     # Безопасный кастомный коллбэк OIDC (защита от F5 и повторных переходов с возвратом на previous page)
     path('oidc/callback/', CustomOIDCCallbackView.as_view(), name='oidc_authentication_callback'),
 
