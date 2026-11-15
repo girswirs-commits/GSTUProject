@@ -107,9 +107,9 @@ def profile_view(request):
     profile = getattr(request.user, 'profile', None)
 
     # Достаем все бронирования этого пользователя вместе с названиями оборудования
-    bookings = request.user.bookings.select_related(
+    bookings = request.user.loans.select_related(
         'equipment', 'equipment__category'
-    ).order_by('-created_at')
+    ).order_by('-start_time')
 
     return render(request, 'accounts/profile.html', {
         'profile': profile,
