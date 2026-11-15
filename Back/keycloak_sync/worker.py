@@ -17,17 +17,16 @@ MAX_ATTEMPTS = 10
 def process_batch(limit=50):
     done = 0
     for _ in range(limit):
-        due = Q(sync_job__state=SyncJob.State.PENDING) | Q(
-            sync_job__state=SyncJob.State.FAILED, sync_job__next_retry__lte=timezone.now(),
+        due = Q(state=SyncJob.State.PENDING) | Q(
+            state=SyncJob.State.FAILED, next_retry__lte=timezone.now(),
         )
         with transaction.atomic():
-            # Везде порядок lock один: User -> job/profile. CSV сначала блокирует User.
-            user = get_user_model().objects.filter(due, sync_job__attempts__lt=MAX_ATTEMPTS).select_for_update(
-                of=('self',), skip_locked=True,
-            ).order_by('pk').first()
-            if user is None:
+            job = SyncJob.objects.filter(
+                due, attempts__lt=MAX_ATTEMPTS
+            ).select_for_update(skip_locked=True).order_by('pk').first()
+            if job is None:
                 break
-            job = SyncJob.objects.select_for_update().get(user=user)
+            user = get_user_model().objects.select_for_update().get(pk=job.user_id)
             job.attempts += 1
             permanent = False
             try:
