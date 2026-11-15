@@ -1,25 +1,24 @@
 """
-Модели каталога оборудования кафедры и заявок на технику.
-Здесь хранятся:
-1. Category - категории (микроконтроллеры, осциллографы, датчики).
-2. Equipment - конкретные физические приборы с инвентарными номерами.
-3. EquipmentRequest - заявки студентов и преподавателей на закупку или починку.
+Модели каталога оборудования, категорий, партий методичек и заявок.
+Полностью согласованы со схемой app и скриптами Liquibase (таблицы app.categories,
+app.equipments, app.inventory_batches, app.equipment_requests).
 """
 
 from django.db import models
 from django.conf import settings
-from django.utils.text import slugify
 
 
 class Category(models.Model):
     """
-    Категория оборудования (например: 'Микроконтроллеры', 'Сетевое оборудование').
+    Категория фонда оборудования или методичек (app.categories).
     """
-    name = models.CharField('Название категории', max_length=100)
-    # slug нужен для красивых и понятных ссылок в браузере (например: /equipment/?category=microcontrollers)
-    slug = models.SlugField('Символьный идентификатор (slug)', max_length=100, unique=True)
+    id = models.BigAutoField(primary_key=True)
+    name = models.CharField('Название категории', max_length=255, unique=True)
+    created_at = models.DateTimeField('Дата создания', auto_now_add=True)
 
     class Meta:
+        db_table = 'app"."categories'
+        managed = False
         verbose_name = 'Категория'
         verbose_name_plural = 'Категории'
         ordering = ['name']
@@ -27,107 +26,169 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
-    def save(self, *args, **kwargs):
-        # Если slug забыли заполнить, генерируем его автоматически из названия
-        if not self.slug:
-            self.slug = slugify(self.name)
-        super().save(*args, **kwargs)
-
 
 class Equipment(models.Model):
     """
-    Конкретная единица техники в лаборатории.
-    У каждой есть уникальный инвентарный номер с наклейки на корпусе.
+    Штучная единица оборудования с инвентарным/серийным номером (app.equipments).
     """
     STATUS_CHOICES = [
         ('available', 'Доступно'),
-        ('maintenance', 'На обслуживании / ремонте'),
-        ('written_off', 'Списано'),
+        ('reserved', 'Забронировано'),
+        ('issued', 'Выдано на руки'),
+        ('repair', 'В ремонте'),
+        ('blacklist', 'В черном списке / Списано'),
     ]
 
-    name = models.CharField('Наименование оборудования', max_length=200)
-    # Инвентарный номер обязательно уникальный, по нему лаборант находит прибор
-    inventory_number = models.CharField('Инвентарный номер', max_length=50, unique=True, db_index=True)
-    # Привязка к категории (защищаем от случайного удаления категории, если в ней есть приборы)
+    CONDITION_CHOICES = [
+        ('ok', 'Исправно'),
+        ('damaged_case', 'Поврежден корпус'),
+        ('broken', 'Неисправно'),
+        ('lost', 'Утеряно'),
+    ]
+
+    id = models.BigAutoField(primary_key=True)
     category = models.ForeignKey(
         Category,
-        on_delete=models.PROTECT,
-        related_name='equipment',
+        on_delete=models.RESTRICT,
+        related_name='equipments',
         verbose_name='Категория'
     )
-    description = models.TextField('Технические характеристики и комплектация', blank=True)
-    # Текущее состояние: можно ли брать прямо сейчас или прибор сломан/списан
+    name = models.CharField('Наименование оборудования', max_length=255)
+    serial_num = models.CharField('Серийный / Инвентарный номер', max_length=255, unique=True)
     status = models.CharField(
-        'Состояние единицы',
+        'Статус',
         max_length=20,
         choices=STATUS_CHOICES,
         default='available'
     )
-    # Флаг видимости в каталоге (можно скрыть прибор, не удаляя из базы)
-    is_active = models.BooleanField(
-        'Доступно для отображения в каталоге',
-        default=True
+    condition = models.CharField(
+        'Физическое состояние',
+        max_length=20,
+        choices=CONDITION_CHOICES,
+        default='ok'
     )
+    created_at = models.DateTimeField('Дата создания', auto_now_add=True)
 
     class Meta:
+        db_table = 'app"."equipments'
+        managed = False
         verbose_name = 'Единица оборудования'
-        verbose_name_plural = 'Оборудование'
+        verbose_name_plural = 'Штучное оборудование'
         ordering = ['category', 'name']
 
     def __str__(self):
-        return f"{self.name} [#{self.inventory_number}]"
+        return f"{self.name} [#{self.serial_num}]"
 
-    # Свойство-проверка: свободно ли оборудование для бронирования
     @property
     def is_available(self):
-        return self.status == 'available' and self.is_active
+        return self.status == 'available' and self.condition == 'ok'
+
+    # Совместимость с предыдущим полем inventory_number
+    @property
+    def inventory_number(self):
+        return self.serial_num
+
+
+class InventoryBatch(models.Model):
+    """
+    Партия методических пособий или расходных материалов без инвентарных номеров (app.inventory_batches).
+    """
+    id = models.BigAutoField(primary_key=True)
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.RESTRICT,
+        related_name='inventory_batches',
+        verbose_name='Категория'
+    )
+    name = models.CharField('Название руководства / материала', max_length=255)
+    total_quantity = models.IntegerField('Всего экземпляров', default=1)
+    available_quantity = models.IntegerField('Доступно для выдачи', default=1)
+    created_at = models.DateTimeField('Дата создания', auto_now_add=True)
+
+    class Meta:
+        db_table = 'app"."inventory_batches'
+        managed = False
+        verbose_name = 'Партия методичек / материалов'
+        verbose_name_plural = 'Партии методичек'
+        ordering = ['category', 'name']
+
+    def __str__(self):
+        return f"{self.name} (Доступно: {self.available_quantity}/{self.total_quantity})"
 
 
 class EquipmentRequest(models.Model):
     """
-    Заявка от студента или сотрудника:
-    - либо на покупку нового оборудования для лабораторной работы;
-    - либо на ремонт прибора, если он сгорел или сломался.
+    Заявка преподавателя/студента на ремонт оборудования или закупку нового (app.equipment_requests).
     """
     TYPE_CHOICES = [
-        ('purchase', 'Закупка нового'),
         ('repair', 'Ремонт существующего'),
+        ('new', 'Закупка нового'),
     ]
 
     STATUS_CHOICES = [
         ('pending', 'На рассмотрении'),
         ('approved', 'Одобрено'),
-        ('rejected', 'Отклонено'),
+        ('in_progress', 'В процессе ремонта/закупки'),
         ('completed', 'Выполнено'),
+        ('rejected', 'Отклонено'),
     ]
 
-    # Автор заявки (кто просит закупку или сообщает о поломке)
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='equipment_requests',
-        verbose_name='Автор заявки'
-    )
+    id = models.BigAutoField(primary_key=True)
     request_type = models.CharField(
         'Тип заявки',
         max_length=20,
-        choices=TYPE_CHOICES,
-        default='purchase'
+        choices=TYPE_CHOICES
     )
-    title = models.CharField('Наименование прибора или узла', max_length=200)
-    description = models.TextField('Обоснование необходимости или описание поломки')
+    equipment = models.ForeignKey(
+        Equipment,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name='requests',
+        verbose_name='Оборудование для ремонта'
+    )
+    requested_item_name = models.CharField(
+        'Наименование оборудования при закупке',
+        max_length=255,
+        null=True,
+        blank=True
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.RESTRICT,
+        related_name='equipment_requests',
+        verbose_name='Автор заявки'
+    )
+    description = models.TextField('Описание поломки или обоснование закупки')
     status = models.CharField(
         'Статус заявки',
         max_length=20,
         choices=STATUS_CHOICES,
         default='pending'
     )
-    created_at = models.DateTimeField('Дата и время создания', auto_now_add=True)
+    admin_comment = models.TextField('Комментарий администратора', null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='resolved_requests',
+        verbose_name='Администратор, закрывший заявку'
+    )
+    created_at = models.DateTimeField('Дата создания', auto_now_add=True)
+    resolved_at = models.DateTimeField('Дата решения', null=True, blank=True)
 
     class Meta:
+        db_table = 'app"."equipment_requests'
+        managed = False
         verbose_name = 'Заявка на оборудование'
         verbose_name_plural = 'Заявки на оборудование'
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"Заявка #{self.id} ({self.get_request_type_display()}): {self.title}"
+        title = self.equipment.name if self.equipment else (self.requested_item_name or 'Заявка')
+        return f"Заявка #{self.id} ({self.get_request_type_display()}): {title}"
+
+    @property
+    def title(self):
+        return self.equipment.name if self.equipment else (self.requested_item_name or '')

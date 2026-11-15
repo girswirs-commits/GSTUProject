@@ -1,164 +1,194 @@
 """
-Модель бронирования оборудования (Booking).
-Это один из ключевых модулей системы: здесь прописаны строгие правила ТЗ
-(лимит 2 прибора, максимум 3 дня для студентов, запрет для заблокированных)
-и главное — железная защита от одновременного бронирования на уровне PostgreSQL (ExclusionConstraint).
+Модель журнала бронирований и выдачи оборудования (app.loan_journal).
+Полностью согласована со скриптами Liquibase (таблица app.loan_journal, btree_gist ExclusionConstraint).
 """
 
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from django.contrib.postgres.constraints import ExclusionConstraint
-from django.contrib.postgres.fields import RangeOperators
-from django.db.models import F, Func, Value, Q
-from equipment.models import Equipment
 
 
-class Booking(models.Model):
+class LoanJournal(models.Model):
     """
-    Запись о бронировании прибора пользователем на определенные даты.
+    Журнал бронирования и фактических выдач оборудования и методичек (app.loan_journal).
     """
     STATUS_CHOICES = [
-        ('active', 'Активно (ожидает получения)'),
+        ('reserved', 'Забронировано (ожидает получения)'),
         ('issued', 'Выдано на руки'),
         ('returned', 'Возвращено'),
+        ('overdue', 'Просрочено'),
         ('cancelled', 'Отменено'),
-        ('expired', 'Просрочено (неявка)'),
     ]
 
-    # Кто забронировал
+    CONDITION_CHOICES = [
+        ('ok', 'Исправно'),
+        ('damaged_case', 'Поврежден корпус'),
+        ('broken', 'Неисправно'),
+        ('lost', 'Утеряно'),
+    ]
+
+    id = models.BigAutoField(primary_key=True)
+    equipment = models.ForeignKey(
+        'equipment.Equipment',
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name='loans',
+        verbose_name='Штучное оборудование'
+    )
+    inventory_batch = models.ForeignKey(
+        'equipment.InventoryBatch',
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name='loans',
+        verbose_name='Партия методичек'
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='bookings',
+        on_delete=models.RESTRICT,
+        related_name='loans',
         verbose_name='Пользователь'
     )
-    # Какой прибор
-    equipment = models.ForeignKey(
-        Equipment,
-        on_delete=models.CASCADE,
-        related_name='bookings',
-        verbose_name='Оборудование'
-    )
-    # С какого по какое число
-    start_date = models.DateField('Дата начала бронирования')
-    end_date = models.DateField('Дата окончания бронирования')
-    # Текущий статус брони
+    quantity = models.IntegerField('Количество', default=1)
+    start_time = models.DateTimeField('Дата и время начала бронирования')
+    due_time = models.DateTimeField('Срок возврата (вернуть до)')
+    actual_issued_at = models.DateTimeField('Фактическое время выдачи', null=True, blank=True)
+    returned_at = models.DateTimeField('Фактическое время возврата', null=True, blank=True)
     status = models.CharField(
         'Статус брони',
         max_length=20,
         choices=STATUS_CHOICES,
-        default='active',
-        db_index=True
+        default='reserved'
     )
-    created_at = models.DateTimeField('Дата и время оформления', auto_now_add=True)
+    condition_on_issue = models.CharField(
+        'Состояние при выдаче',
+        max_length=20,
+        choices=CONDITION_CHOICES,
+        null=True,
+        blank=True
+    )
+    condition_on_return = models.CharField(
+        'Состояние при возврате',
+        max_length=20,
+        choices=CONDITION_CHOICES,
+        null=True,
+        blank=True
+    )
+    created_at = models.DateTimeField('Дата оформления', auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Бронирование'
-        verbose_name_plural = 'Бронирования'
+        db_table = 'app"."loan_journal'
+        managed = False
+        verbose_name = 'Бронирование / Выдача'
+        verbose_name_plural = 'Журнал броней и выдач'
         ordering = ['-created_at']
 
-        # ------------------------------------------------------------------
-        # FR-BOOK-1: Защита от двойного бронирования на уровне базы данных
-        # ------------------------------------------------------------------
-        # Ограничение ExclusionConstraint через расширение btree_gist:
-        # база данных сама физически отвергнет запись, если для одного и того же
-        # оборудования диапазоны дат пересекутся среди записей со статусами 'active' или 'issued'.
-        constraints = [
-            ExclusionConstraint(
-                name='exclude_overlapping_equipment_bookings',
-                expressions=[
-                    (F('equipment'), RangeOperators.EQUAL),
-                    (Func(F('start_date'), F('end_date'), Value('[]'), function='daterange'), RangeOperators.OVERLAPS),
-                ],
-                condition=Q(status__in=['active', 'issued']),
-            )
-        ]
-
     def __str__(self):
-        return f"Бронь #{self.id}: {self.equipment.name} ({self.user.email}) [{self.start_date} - {self.end_date}]"
+        item_title = self.equipment.name if self.equipment else (self.inventory_batch.name if self.inventory_batch else 'Предмет')
+        return f"Бронь #{self.id}: {item_title} ({self.user.email}) [{self.status}]"
+
+    # Свойства совместимости
+    @property
+    def start_date(self):
+        return self.start_time.date() if self.start_time else None
+
+    @property
+    def end_date(self):
+        return self.due_time.date() if self.due_time else None
 
     def clean(self):
         """
         Бизнес-правила валидации перед сохранением бронирования.
-        Здесь проверяются все требования ТЗ с понятными сообщениями об ошибках для пользователя.
         """
         super().clean()
 
-        if not self.equipment_id or not self.user_id or not self.start_date or not self.end_date:
+        if not self.user_id or not self.start_time or not self.due_time:
             return
 
-        # 1. FR-BOOK-2: Заблокированный студент не может брать приборы
-        profile = getattr(self.user, 'profile', None)
-        if profile and profile.is_blocked:
-            reason = f": {profile.block_reason}" if profile.block_reason else ""
+        # 1. Запрет бронирования заблокированным пользователям
+        if self.user.is_blocked:
+            reason = f": {self.user.blocked_reason}" if self.user.blocked_reason else ""
             raise ValidationError(
                 f"Пользователь заблокирован{reason}. Создание новых бронирований запрещено."
             )
 
-        # 2. Проверяем, что оборудование вообще исправно и не списано
-        if not self.equipment.is_available and not self.pk:
-            raise ValidationError({
-                'equipment': f"Оборудование '{self.equipment.name}' в данный момент недоступно (статус: {self.equipment.get_status_display()})."
-            })
+        # 2. Ограничение: должно быть выбрано ровно одно: штучное оборудование или партия
+        if not self.equipment_id and not self.inventory_batch_id:
+            raise ValidationError("Необходимо указать оборудование или партию методичек.")
+        if self.equipment_id and self.inventory_batch_id:
+            raise ValidationError("Нельзя одновременно забронировать штучное оборудование и партию.")
 
-        today = timezone.now().date()
+        # 3. Дата окончания должна быть строго позже даты начала
+        if self.due_time <= self.start_time:
+            raise ValidationError({'due_time': 'Срок сдачи должен быть строго позже времени начала бронирования.'})
 
-        # 3. FR-BOOK-4: Нельзя бронировать задним числом
-        if not self.pk and self.start_date < today:
-            raise ValidationError({'start_date': 'Дата начала не может быть в прошлом.'})
+        # 4. Нельзя создавать бронь в прошлом (до сегодняшнего дня)
+        now = timezone.now()
+        if not self.pk and self.start_time.date() < now.date():
+            raise ValidationError({'start_time': 'Дата начала не может быть в прошлом.'})
 
-        # 4. FR-BOOK-4: Дата окончания должна быть не раньше даты начала
-        if self.end_date < self.start_date:
-            raise ValidationError({'end_date': 'Дата окончания не может быть раньше даты начала.'})
-
-        # 5. FR-BOOK-4: Ограничение срока аренды
-        # Студенту можно максимум на 3 дня, лаборанту/админу — до 14 дней
-        is_admin = (profile.role == 'admin') if profile else self.user.is_staff
-        booking_days = (self.end_date - self.start_date).days + 1
-        max_allowed_days = 14 if is_admin else 3
-
-        if booking_days > max_allowed_days:
+        # 5. Ограничение срока аренды:
+        # Для пользователей - максимум 3 дня, для админов/лаборантов - до 14 дней
+        is_admin = (self.user.role == 'admin')
+        duration_days = (self.due_time.date() - self.start_time.date()).days + 1
+        max_days = 14 if is_admin else 3
+        if duration_days > max_days:
             user_type = 'администраторов' if is_admin else 'пользователей'
             raise ValidationError({
-                'end_date': f"Максимальный срок бронирования для {user_type} составляет {max_allowed_days} календарных дня (выбрано: {booking_days} дн.)."
+                'due_time': f"Максимальный срок бронирования для {user_type} составляет {max_days} дн. (выбрано: {duration_days} дн.)."
             })
 
-        # 6. FR-BOOK-3: Студент не может набрать больше 2 приборов одновременно
-        if not is_admin and self.status in ['active', 'issued']:
-            active_qs = Booking.objects.filter(
+        # 6. Лимит одновременных активных броней:
+        # Студент не может иметь более 2 активных броней (reserved, issued, overdue)
+        if not is_admin and self.status in ['reserved', 'issued']:
+            active_qs = LoanJournal.objects.filter(
                 user=self.user,
-                status__in=['active', 'issued']
+                status__in=['reserved', 'issued', 'overdue']
             )
-            # Исключаем текущую запись, если она уже редактируется
             if self.pk:
                 active_qs = active_qs.exclude(pk=self.pk)
-
             if active_qs.count() >= 2:
-                raise ValidationError(
-                    "Превышен лимит одновременных бронирований: пользователь не может иметь более 2 активных или выданных броней."
-                )
+                raise ValidationError("Превышен лимит одновременных бронирований: разрешено максимум 2 активные брони.")
 
-        # 7. FR-BOOK-1: Проверка наложения дат на уровне приложения,
-        # чтобы показать понятную подсказку в веб-форме до того, как сработает ограничение СУБД
-        if self.status in ['active', 'issued']:
-            overlap_qs = Booking.objects.filter(
-                equipment=self.equipment,
-                status__in=['active', 'issued'],
-                start_date__lte=self.end_date,
-                end_date__gte=self.start_date
-            )
-            if self.pk:
-                overlap_qs = overlap_qs.exclude(pk=self.pk)
+        # 7. Валидация штучного оборудования
+        if self.equipment_id:
+            if not self.equipment.is_available and not self.pk:
+                raise ValidationError({
+                    'equipment': f"Оборудование '{self.equipment.name}' в данный момент недоступно (статус: {self.equipment.get_status_display()}, состояние: {self.equipment.get_condition_display()})."
+                })
 
-            if overlap_qs.exists():
-                conflict = overlap_qs.first()
-                raise ValidationError(
-                    f"Оборудование '{self.equipment.name}' уже забронировано на этот период (занято с {conflict.start_date} по {conflict.end_date})."
+            # Проверка наложений интервалов дат
+            if self.status in ['reserved', 'issued']:
+                overlap_qs = LoanJournal.objects.filter(
+                    equipment=self.equipment,
+                    status__in=['reserved', 'issued', 'overdue'],
+                    start_time__lt=self.due_time,
+                    due_time__gt=self.start_time
                 )
+                if self.pk:
+                    overlap_qs = overlap_qs.exclude(pk=self.pk)
+
+                if overlap_qs.exists():
+                    conflict = overlap_qs.first()
+                    raise ValidationError(
+                        f"Оборудование '{self.equipment.name}' уже забронировано на этот интервал (занято с {conflict.start_time.strftime('%d.%m.%Y %H:%M')} по {conflict.due_time.strftime('%d.%m.%Y %H:%M')})."
+                    )
+
+        # 8. Валидация партии методичек
+        if self.inventory_batch_id:
+            if self.quantity < 1:
+                raise ValidationError({'quantity': 'Количество должно быть не менее 1.'})
+            if not self.pk and self.inventory_batch.available_quantity < self.quantity:
+                raise ValidationError({
+                    'quantity': f"Недостаточно экземпляров в наличии. Доступно: {self.inventory_batch.available_quantity} шт."
+                })
 
     def save(self, *args, **kwargs):
-        # Всегда вызываем полную валидацию перед записью в базу
         self.full_clean()
         super().save(*args, **kwargs)
+
+
+# Алиас для обратной совместимости
+Booking = LoanJournal

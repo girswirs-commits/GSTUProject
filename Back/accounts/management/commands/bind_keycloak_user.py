@@ -6,7 +6,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from keycloak.exceptions import KeycloakError
 
-from accounts.backends import KeycloakOIDCAuthenticationBackend
 from accounts.roles import application_role
 from keycloak_sync.client import get_keycloak_admin
 
@@ -46,24 +45,28 @@ class Command(BaseCommand):
                 if user is None:
                     if not options['create_admin'] or 'admin' not in role_names:
                         raise CommandError('Сначала импортируйте пользователя или явно создайте первого admin.')
-                elif user.profile.keycloak_id not in (None, subject):
-                    raise CommandError('Профиль уже связан с другим UUID. Перепривязка запрещена.')
-                from accounts.models import UserProfile
-                if UserProfile.objects.filter(keycloak_id=subject).exclude(user=user).exists():
+                elif user.keycloak_id not in (None, str(subject)):
+                    raise CommandError('Пользователь уже связан с другим UUID. Перепривязка запрещена.')
+
+                if User.objects.filter(keycloak_id=str(subject)).exclude(pk=user.pk if user else None).exists():
                     raise CommandError('UUID уже принадлежит другому локальному пользователю.')
+
                 if not options['apply']:
-                    self.stdout.write(f'План: {"создать admin и связать" if user is None else "связать профиль"}. Изменений нет.')
+                    self.stdout.write(f'План: {"создать admin и связать" if user is None else "связать пользователя"}. Изменений нет.')
                     return
+
                 if user is None:
-                    user = User.objects.create_user(email=email, username=f'kc_{subject}')
-                user.profile.keycloak_id = subject
-                user.profile.save(update_fields=['keycloak_id'])
-                backend = KeycloakOIDCAuthenticationBackend()
-                backend.update_user(user, {
-                    'sub': str(subject), 'email': email, 'roles': role_names,
-                    'given_name': remote.get('firstName', ''),
-                    'family_name': remote.get('lastName', ''),
-                })
+                    user = User.objects.create(
+                        id=subject,
+                        email=email,
+                        keycloak_id=str(subject),
+                        role='admin'
+                    )
+                else:
+                    user.keycloak_id = str(subject)
+                    user.role = 'admin'
+                    user.save(update_fields=['keycloak_id', 'role'])
+
+                self.stdout.write(self.style.SUCCESS(f'Пользователь {email} успешно привязан с UUID {subject}.'))
         except IntegrityError as exc:
-            raise CommandError('Конфликт уникальности UUID/email. Привязка не изменена.') from exc
-        self.stdout.write(self.style.SUCCESS('UUID сверён, профиль связан.'))
+            raise CommandError('Не удалось зафиксировать изменения из-за конфликта ограничений базы.') from exc
