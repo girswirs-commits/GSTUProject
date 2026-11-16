@@ -31,6 +31,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
 
     # JSON REST API
+    path('api/', include('equipment_media.urls')),
     path('api/', include('api.urls')),
 
     # Безопасный кастомный коллбэк OIDC (защита от F5 и повторных переходов с возвратом на previous page)
@@ -45,16 +46,6 @@ urlpatterns = [
     # Авторизация и профиль пользователя (/accounts/login/, /accounts/profile/)
     path('accounts/', include('accounts.urls')),
 
-    # Каталог оборудования и заявки на ремонт/закупку
-    path('equipment/', include('equipment.urls')),
-
-    # Управление бронированием (создание, журнал лаборанта, отмена)
-    path('bookings/', include('bookings.urls')),
-
-    # Страница массовой загрузки студентов через CSV
-    path('csv-import/', include('csv_import.urls')),
-    path('csv/upload/', lambda request: redirect('csv_import:upload'), name='csv_upload_alias'),
-
-    # Если пользователь заходит просто на главную страницу '/', сразу перекидываем в каталог
-    path('', lambda request: redirect('equipment:list'), name='home'),
+    # Основной интерфейс обслуживает frontend; API и OIDC остаются в Django.
+    path('', lambda request: redirect('/index.html'), name='home'),
 ]
