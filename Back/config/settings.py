@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'mozilla_django_oidc',      # вход через OpenID Connect (Keycloak)
 
     # Наши приложения проекта
+    'equipment_media.apps.EquipmentMediaConfig',
     'api.apps.ApiConfig',                    # JSON REST API для взаимодействия с фронтендом
     'accounts.apps.AccountsConfig',          # профили пользователей и роли
     'equipment.apps.EquipmentConfig',        # оборудование, категории, заявки
@@ -75,10 +76,7 @@ ROOT_URLCONF = 'config.urls'
 
 # Настройка путей к HTML-шаблонам
 FRONT_DIR = BASE_DIR.parent / 'Front'
-TEST_FRONT_DIR = BASE_DIR.parent / 'test_front'
 template_dirs = []
-if (TEST_FRONT_DIR / 'templates').exists():
-    template_dirs.append(TEST_FRONT_DIR / 'templates')
 if (FRONT_DIR / 'templates').exists():
     template_dirs.append(FRONT_DIR / 'templates')
 template_dirs.append(BASE_DIR / 'templates')
@@ -196,8 +194,6 @@ USE_TZ = True
 # Статические файлы (наши CSS, JS скрипты)
 STATIC_URL = '/static/'
 static_dirs = []
-if (TEST_FRONT_DIR / 'static').exists():
-    static_dirs.append(TEST_FRONT_DIR / 'static')
 if (FRONT_DIR / 'static').exists():
     static_dirs.append(FRONT_DIR / 'static')
 STATICFILES_DIRS = static_dirs
@@ -247,3 +243,23 @@ LOGGING = {
         },
     },
 }
+
+# Внутренний адрес используется для S3 I/O, внешний - только для подписания ссылок.
+S3_ENDPOINT_URL = os.environ.get('S3_ENDPOINT_URL', 'http://minio:9000')
+S3_PUBLIC_ENDPOINT_URL = os.environ.get('S3_PUBLIC_ENDPOINT_URL', APP_ORIGIN)
+S3_BUCKET = os.environ.get('S3_BUCKET', 'gstu-media')
+S3_ACCESS_KEY = os.environ.get('S3_ACCESS_KEY', '')
+S3_SECRET_KEY = os.environ.get('S3_SECRET_KEY', '')
+S3_REGION = os.environ.get('S3_REGION', 'us-east-1')
+S3_URL_TTL = 3600
+MEDIA_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+MEDIA_PDF_MAX_BYTES = 20 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = MEDIA_PDF_MAX_BYTES + 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+CSRF_TRUSTED_ORIGINS = [APP_ORIGIN]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = APP_ORIGIN.startswith('https://')
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+TEST_RUNNER = 'equipment_media.test_runner.LiquibaseSchemaRunner'
+
+CSRF_FAILURE_VIEW = 'api.decorators.csrf_failure'

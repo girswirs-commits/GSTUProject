@@ -36,3 +36,8 @@ PyJWT>=2.8.0
 
 # Статические файлы Django через Gunicorn
 whitenoise==6.12.0
+
+# S3, проверка изображений и PDF
+boto3>=1.35,<2
+Pillow>=11,<13
+pypdf>=5,<7

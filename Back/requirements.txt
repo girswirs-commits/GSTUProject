@@ -30,3 +30,11 @@ typing_extensions==4.16.0
 tzlocal==5.4.5
 urllib3==2.8.0
 whitenoise==6.12.0
+boto3==1.42.9
+botocore==1.42.9
+jmespath==1.0.1
+s3transfer==0.16.0
+python-dateutil==2.9.0.post0
+six==1.17.0
+Pillow==12.0.0
+pypdf==6.4.1
