@@ -16,7 +16,9 @@ docker compose --env-file .env.tests -p gstu-check-local -f compose.check.yaml d
 поэтому Compose может остановить тесты до результата. После проверки `down`
 останавливает изолированную тестовую БД, сохраняя её том.
 Создаются отдельные project/volume. Выполняются Liquibase clean/repeat, pip check,
-Django check, служебные migrations и тесты. Бизнес-таблицы unmanaged создаются в
+Django check, проверка отсутствия незаписанных изменений моделей, служебные migrations
+и тесты. Миграции unmanaged-моделей сохраняют только состояние Django, без создания
+бизнес-таблиц. Бизнес-таблицы unmanaged создаются в
 тестовой PostgreSQL тем же упорядоченным SQL через LiquibaseSchemaRunner.
 Тестовая роль может создавать отдельную test_* базу; production gstu_app такого права не имеет.
 
