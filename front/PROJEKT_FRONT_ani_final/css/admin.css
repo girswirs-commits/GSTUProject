@@ -1,0 +1,387 @@
+/* ============ КОНТЕЙНЕР ДЛЯ СЕТКИ ============ */
+.admin-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px;
+  align-items: start;
+}
+
+/* ============ ЗАГОЛОВОК СТРАНИЦЫ ============ */
+.page-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 20px 0;
+}
+
+.page-title h1 {
+  font-size: 28px;
+  margin: 0;
+}
+
+.logout-btn {
+  padding: 8px 16px;
+  border: 1px solid #ccc;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* ============ КАРТОЧКА ПРОФИЛЯ ============ */
+.admin-profile {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  text-align: left; 
+  border: 1px solid #e5e5e5;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+.avatar-large {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #e0e7ff;
+  color: #4f46e5;
+  font-size: 28px;
+  font-weight: bold;
+  margin-bottom: 16px;
+}
+
+.admin-profile h2 {
+  font-size: 20px;
+  margin: 0 0 10px 0;
+}
+
+.role-badge.admin {
+  display: inline-block;
+  background: #e0e7ff;
+  color: #4f46e5;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  margin-bottom: 20px;
+}
+
+.edit-profile-btn {
+  width: 100%;
+  padding: 10px;
+  background: #4f46e5;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+/* ============ ВИДЖЕТЫ ============ */
+.widget-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid #e5e5e5;
+}
+
+.widget-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+}
+
+.widget-header h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.widget-subtitle {
+  color: #888;
+  font-size: 13px;
+}
+
+/* ============ ТОП-5 СПИСОК ============ */
+.top-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #eee;
+}
+.top-row:last-child { 
+  border-bottom: none; 
+}
+
+.item-name {
+  font-size: 14px;
+  color: inherit;
+}
+
+/* ============ БЕЙДЖИ ГРУПП ============ */
+.group-badge {
+  background: #f5f6f8;
+  color: #2a2a2a;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  display: inline-block;
+  width: fit-content;
+}
+
+/* ============ МЕТРИКИ ============ */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.metric-card {
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.metric-title {
+  color: #888;
+  font-size: 14px;
+}
+
+.metric-value {
+  font-size: 32px;
+  font-weight: bold;
+  margin: 4px 0;
+}
+
+.metric-desc {
+  font-size: 12px;
+  color: #666;
+}
+
+/* ============ ТАБЛИЦЫ (ОБЩИЕ) ============ */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-table th {
+  color: #888;
+  padding: 12px 16px;
+  font-weight: 500;
+  font-size: 13px;
+  border-bottom: 1px solid #eee;
+}
+
+.data-table td {
+  color: #2a2a2a;
+  padding: 16px;
+  border-bottom: 1px solid #eee;
+  vertical-align: middle;
+}
+
+/* ============ БЕЙДЖИ СТАТУСОВ ============ */
+.status-badge {
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.status-active { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+.status-issued { background: rgba(168, 85, 247, 0.1); color: #a855f7; }
+.status-returned { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
+.status-overdue { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+.status-cancelled { background: rgba(156, 163, 175, 0.1); color: #9ca3af; }
+
+/* ============ ЖУРНАЛ БРОНИРОВАНИЙ ============ */
+.journal-header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.journal-subtitle {
+  color: #888;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 15px;
+  border-top: 1px solid #eee;
+}
+
+body.dark-theme .filter-bar {
+  border-top-color: #333;
+}
+
+.filter-search {
+  flex: 1;
+  min-width: 260px;
+}
+
+.form-control, .form-select {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  background: #fff;
+  color: #333;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-control:focus, .form-select:focus {
+  border-color: #4f46e5;
+}
+
+body.dark-theme .form-control,
+body.dark-theme .form-select {
+  background: #2a2a2a;
+  border-color: #555;
+  color: #c9c9c9;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-label {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Кнопки действий */
+.action-buttons {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.action-btn-sm {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: 0.2s;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.btn-success { background: #22c55e; color: #fff; }
+.btn-success:hover { background: #16a34a; }
+
+.btn-danger { background: #ef4444; color: #fff; }
+.btn-danger:hover { background: #dc2626; }
+
+.btn-primary { background: #3b82f6; color: #fff; }
+.btn-primary:hover { background: #2563eb; }
+
+.btn-secondary { 
+  background: transparent; 
+  border: 1px solid #ccc; 
+  color: inherit; 
+  padding: 8px 16px; 
+  border-radius: 6px;
+  font-weight: 500;
+}
+.btn-secondary:hover { background: #f3f4f6; }
+
+body.dark-theme .btn-secondary { border-color: #555; }
+body.dark-theme .btn-secondary:hover { background: #333; }
+
+/* Таблица журнала */
+.journal-table th,
+.journal-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+}
+
+body.dark-theme .journal-table th,
+body.dark-theme .journal-table td {
+  border-bottom-color: #333;
+}
+
+.journal-link {
+  font-weight: 600;
+  text-decoration: none;
+  color: inherit;
+}
+
+.journal-inv {
+  display: block;
+  font-size: 0.8rem;
+  font-family: monospace;
+  color: #888;
+}
+
+.journal-email {
+  display: block;
+  font-size: 0.8rem;
+  color: #888;
+}
+
+.journal-date {
+  color: #888;
+  font-size: 0.85rem;
+}
+
+.journal-status-text {
+  color: #666;
+  font-size: 0.85rem;
+}
+
+/* ============ ТЁМНАЯ ТЕМА (админка) ============ */
+body.dark-theme .widget-card,
+body.dark-theme .metric-card,
+body.dark-theme .admin-profile {
+  background: #1f1f1f;
+  border-color: #333;
+}
+
+body.dark-theme .top-row,
+body.dark-theme .data-table th,
+body.dark-theme .data-table td {
+  border-bottom-color: #333;
+}
+
+body.dark-theme .group-badge {
+  background: #2a2a2a;
+  color: #c9c9c9;
+}
+
+body.dark-theme .metric-title,
+body.dark-theme .metric-desc,
+body.dark-theme .widget-subtitle,
+body.dark-theme .journal-subtitle {
+  color: #888;
+}
