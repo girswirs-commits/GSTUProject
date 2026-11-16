@@ -92,7 +92,7 @@ class LoanJournal(models.Model):
     # Свойства совместимости
     @property
     def start_date(self):
-        return self.start_time.date() if self.start_time else None
+        return timezone.localtime(self.start_time).date() if self.start_time else None
 
     @start_date.setter
     def start_date(self, value):
@@ -104,7 +104,7 @@ class LoanJournal(models.Model):
 
     @property
     def end_date(self):
-        return self.due_time.date() if self.due_time else None
+        return timezone.localtime(self.due_time).date() if self.due_time else None
 
     @end_date.setter
     def end_date(self, value):
@@ -124,7 +124,7 @@ class LoanJournal(models.Model):
             return
 
         # 1. Запрет бронирования заблокированным пользователям
-        if self.user.is_blocked:
+        if not self.pk and self.user.is_blocked:
             reason = f": {self.user.blocked_reason}" if self.user.blocked_reason else ""
             raise ValidationError(
                 f"Пользователь заблокирован{reason}. Создание новых бронирований запрещено."
@@ -136,19 +136,22 @@ class LoanJournal(models.Model):
         if self.equipment_id and self.inventory_batch_id:
             raise ValidationError("Нельзя одновременно забронировать штучное оборудование и партию.")
 
+        if self.quantity < 1 or (self.equipment_id and self.quantity != 1):
+            raise ValidationError({'quantity': 'Для прибора количество равно 1, для партии - положительное целое.'})
+
         # 3. Дата окончания должна быть строго позже даты начала
         if self.due_time <= self.start_time:
             raise ValidationError({'due_time': 'Срок сдачи должен быть строго позже времени начала бронирования.'})
 
         # 4. Нельзя создавать бронь в прошлом (до сегодняшнего дня)
         now = timezone.now()
-        if not self.pk and self.start_time.date() < now.date():
+        if not self.pk and self.start_date < timezone.localdate(now):
             raise ValidationError({'start_time': 'Дата начала не может быть в прошлом.'})
 
         # 5. Ограничение срока аренды:
         # Для пользователей - максимум 3 дня, для админов/лаборантов - до 14 дней
         is_admin = (self.user.role == 'admin')
-        duration_days = (self.due_time.date() - self.start_time.date()).days + 1
+        duration_days = (self.end_date - self.start_date).days + 1
         max_days = 14 if is_admin else 3
         if duration_days > max_days:
             user_type = 'администраторов' if is_admin else 'пользователей'
@@ -170,7 +173,7 @@ class LoanJournal(models.Model):
 
         # 7. Валидация штучного оборудования
         if self.equipment_id:
-            if not self.equipment.is_available and not self.pk:
+            if not self.equipment.is_bookable and not self.pk:
                 raise ValidationError({
                     'equipment': f"Оборудование '{self.equipment.name}' в данный момент недоступно (статус: {self.equipment.get_status_display()}, состояние: {self.equipment.get_condition_display()})."
                 })
@@ -202,9 +205,29 @@ class LoanJournal(models.Model):
                 })
 
     def save(self, *args, **kwargs):
-        self.full_clean()
+        if not self.pk:
+            self.full_clean()
         super().save(*args, **kwargs)
 
 
 # Алиас для обратной совместимости
 Booking = LoanJournal
+
+
+class AuditEvent(models.Model):
+    """Неизменяемый журнал бизнес-операций; схема управляется Liquibase."""
+    id = models.BigAutoField(primary_key=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.RESTRICT, related_name='performed_events')
+    loan = models.ForeignKey(LoanJournal, null=True, on_delete=models.RESTRICT, related_name='events')
+    target_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.RESTRICT, related_name='audit_events')
+    request = models.ForeignKey('equipment.EquipmentRequest', null=True, on_delete=models.RESTRICT, related_name='events')
+    action = models.CharField(max_length=40)
+    previous_status = models.CharField(max_length=20, null=True)
+    new_status = models.CharField(max_length=20)
+    created_at = models.DateTimeField(default=timezone.now)
+    details = models.JSONField(default=dict)
+
+    class Meta:
+        managed = False
+        db_table = 'app"."audit_events'
+        ordering = ['id']

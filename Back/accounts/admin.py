@@ -12,7 +12,13 @@ class UserAdmin(admin.ModelAdmin):
     list_filter = ('role', 'is_blocked')
     search_fields = ('email', 'group_name', 'keycloak_id', 'blocked_reason')
     ordering = ('email',)
-    readonly_fields = ('id', 'created_at', 'updated_at')
+    readonly_fields = tuple(field.name for field in User._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     fieldsets = (
         ('Основная информация', {
@@ -30,8 +36,12 @@ class UserAdmin(admin.ModelAdmin):
 
     @admin.action(description='Заблокировать выбранных пользователей')
     def block_users(self, request, queryset):
-        queryset.update(is_blocked=True, blocked_reason='Блокировка через панель администратора')
+        from bookings.services import set_blocked
+        for user in queryset:
+            set_blocked(user.pk, actor=request.user, is_blocked=True, reason='Блокировка через панель администратора')
 
     @admin.action(description='Разблокировать выбранных пользователей')
     def unblock_users(self, request, queryset):
-        queryset.update(is_blocked=False, blocked_reason=None, blocked_at=None)
+        from bookings.services import set_blocked
+        for user in queryset:
+            set_blocked(user.pk, actor=request.user, is_blocked=False)

@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError
+from .services import create_request, resolve_request
 """
 Представления (views) для каталога оборудования и заявок.
 Здесь отображаются:
@@ -109,7 +111,13 @@ def request_create(request):
             # Привязываем автора заявки к текущему вошедшему пользователю
             req_obj = form.save(commit=False)
             req_obj.user = request.user
-            req_obj.save()
+            try:
+                req_obj = create_request(actor=request.user, request_type=req_obj.request_type,
+                                         equipment_id=req_obj.equipment_id, requested_item_name=req_obj.requested_item_name,
+                                         description=req_obj.description)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+                return render(request, 'equipment/request_create.html', {'form': form})
             messages.success(request, f"Заявка '{req_obj.title}' успешно отправлена на рассмотрение!")
             return redirect('equipment:requests_list')
     else:
@@ -158,40 +166,10 @@ def request_status_update(request, pk):
         messages.error(request, "Только администратор может изменять статус заявки.")
         return redirect('equipment:requests_list')
 
-    req_obj = get_object_or_404(EquipmentRequest, pk=pk)
-    new_status = request.POST.get('status')
-
-    if new_status in ('pending', 'approved', 'rejected', 'completed', 'failed'):
-        req_obj.status = new_status
-        req_obj.resolved_by = request.user
-        req_obj.resolved_at = timezone.now()
-        req_obj.save(update_fields=['status', 'resolved_by', 'resolved_at'])
-        req_obj.sync_equipment_status()
-
-        if req_obj.equipment and req_obj.request_type == 'repair':
-            if new_status == 'approved':
-                messages.success(
-                    request,
-                    f"Заявка #{req_obj.id} одобрена. Оборудование '{req_obj.equipment.name}' переведено в ремонт (Неисправно / В ремонте)."
-                )
-            elif new_status == 'completed':
-                messages.success(
-                    request,
-                    f"Заявка #{req_obj.id} выполнена. Оборудование '{req_obj.equipment.name}' успешно отремонтировано (Исправно / Доступно)."
-                )
-            elif new_status == 'failed':
-                messages.success(
-                    request,
-                    f"Заявка #{req_obj.id} отмечена как 'Не выполнено'. Оборудование '{req_obj.equipment.name}' признано неисправным и списано (Неисправно / Недоступно)."
-                )
-            elif new_status == 'rejected':
-                messages.success(
-                    request,
-                    f"Заявка #{req_obj.id} отклонена. Оборудование '{req_obj.equipment.name}' признано исправным (Исправно / Доступно)."
-                )
-            else:
-                messages.success(request, f"Заявка #{req_obj.id} возвращена на рассмотрение.")
-        else:
-            messages.success(request, f"Статус заявки #{req_obj.id} изменен на: {req_obj.get_status_display()}.")
-
-    return redirect('equipment:requests_list')
+    get_object_or_404(EquipmentRequest, pk=pk)
+    try:
+        resolve_request(pk, actor=request.user, status=request.POST.get('status'))
+        messages.success(request, f'Статус заявки #{pk} изменён.')
+    except ValidationError as exc:
+        messages.warning(request, ' '.join(exc.messages))
+    return redirect('/admin.html')

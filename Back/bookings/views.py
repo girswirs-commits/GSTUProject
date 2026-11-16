@@ -13,6 +13,8 @@ from django.http import HttpResponseBadRequest, HttpResponseForbidden
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 from .models import Booking
+from .services import create_booking, transition_booking
+from accounts.views import safe_next
 from .forms import BookingForm
 from equipment.models import Equipment
 
@@ -52,9 +54,9 @@ def booking_create(request):
                 booking = form.save(commit=False)
                 booking.user = request.user
                 booking.status = 'reserved'
-                booking.save()
-                if booking.equipment_id:
-                    Equipment.objects.filter(pk=booking.equipment_id).update(status='reserved')
+                booking = create_booking(actor=request.user, equipment_id=booking.equipment_id,
+                                         inventory_batch_id=booking.inventory_batch_id, quantity=booking.quantity,
+                                         start_time=booking.start_time, due_time=booking.due_time)
                 messages.success(
                     request,
                     f"Бронирование успешно оформлено с {booking.start_date} по {booking.end_date}!"
@@ -110,29 +112,16 @@ def my_bookings(request):
 @require_POST
 @transaction.atomic
 def booking_cancel(request, pk):
-    is_admin = getattr(request.user, 'profile', None) and request.user.profile.is_admin
-    queryset = Booking.objects.select_for_update()
-    if not is_admin:
-        queryset = queryset.filter(user=request.user)
-    booking = get_object_or_404(queryset, pk=pk)
-    if booking.status in ['reserved', 'active']:
-        Booking.objects.filter(pk=pk).update(status='cancelled')
-        if booking.equipment_id:
-            has_other = Booking.objects.filter(
-                equipment_id=booking.equipment_id,
-                status__in=['reserved', 'issued', 'overdue']
-            ).exclude(pk=pk).exists()
-            if not has_other:
-                Equipment.objects.filter(pk=booking.equipment_id).update(status='available')
+    booking = get_object_or_404(Booking, pk=pk)
+    if request.user.role != 'admin' and booking.user_id != request.user.pk:
+        from django.http import Http404
+        raise Http404
+    try:
+        transition_booking(pk, actor=request.user, action='cancel')
         messages.success(request, f'Бронирование #{pk} отменено.')
-    else:
-        messages.warning(request, 'Отменить можно только активную бронь.')
-    next_url = request.POST.get('next') or request.GET.get('next')
-    if next_url:
-        return redirect(next_url)
-    if is_admin and (request.POST.get('from_admin') or request.GET.get('from_admin')):
-        return redirect('bookings:admin_bookings')
-    return redirect('bookings:my_bookings')
+    except ValidationError as exc:
+        messages.warning(request, ' '.join(exc.messages))
+    return redirect(safe_next(request, request.POST.get('next'), '/profile.html'))
 
 
 @login_required
@@ -184,38 +173,14 @@ def admin_bookings(request):
 @require_POST
 @transaction.atomic
 def booking_status_action(request, pk, action):
-    profile = getattr(request.user, 'profile', None)
-    if not (profile and profile.is_admin):
+    if request.user.role != 'admin' or request.user.is_blocked:
         return HttpResponseForbidden('Действие доступно только администратору.')
-    transitions = {
-        'issue': (['reserved', 'active'], 'issued'),
-        'return': (['issued', 'overdue'], 'returned'),
-    }
-    if action not in transitions:
+    if action not in ('issue', 'return'):
         return HttpResponseBadRequest('Неизвестное действие.')
-    booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
-    sources, target = transitions[action]
-    if booking.status in sources:
-        Booking.objects.filter(pk=pk).update(status=target)
-        if booking.equipment_id:
-            if target == 'issued':
-                Equipment.objects.filter(pk=booking.equipment_id).update(status='issued')
-            elif target == 'returned':
-                has_other = Booking.objects.filter(
-                    equipment_id=booking.equipment_id,
-                    status__in=['reserved', 'issued', 'overdue']
-                ).exclude(pk=pk).exists()
-                if not has_other:
-                    eq_qs = Equipment.objects.filter(pk=booking.equipment_id)
-                    eq_item = eq_qs.first()
-                    if eq_item and eq_item.condition == 'lost':
-                        eq_qs.update(status='available', condition='ok')
-                    else:
-                        eq_qs.update(status='available')
+    get_object_or_404(Booking, pk=pk)
+    try:
+        transition_booking(pk, actor=request.user, action=action)
         messages.success(request, f'Статус бронирования #{pk} изменён.')
-    else:
-        messages.warning(request, 'Действие недоступно в текущем статусе бронирования.')
-    next_url = request.POST.get('next') or request.GET.get('next')
-    if next_url:
-        return redirect(next_url)
-    return redirect('bookings:admin_bookings')
+    except ValidationError as exc:
+        messages.warning(request, ' '.join(exc.messages))
+    return redirect(safe_next(request, request.POST.get('next'), '/admin.html'))

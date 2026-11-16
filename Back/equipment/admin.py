@@ -25,7 +25,7 @@ class InventoryBatchAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'category', 'available_quantity', 'total_quantity', 'created_at')
     list_filter = ('category',)
     search_fields = ('name',)
-    list_editable = ('available_quantity', 'total_quantity')
+    readonly_fields = ('available_quantity', 'total_quantity')
 
 
 @admin.register(EquipmentRequest)
@@ -33,4 +33,10 @@ class EquipmentRequestAdmin(admin.ModelAdmin):
     list_display = ('id', 'request_type', 'user', 'equipment', 'requested_item_name', 'status', 'created_at')
     list_filter = ('request_type', 'status', 'created_at')
     search_fields = ('requested_item_name', 'description', 'user__email')
-    list_editable = ('status',)
+    readonly_fields = tuple(field.name for field in EquipmentRequest._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
