@@ -34,12 +34,13 @@ class DisableClientSideCacheMiddleware:
 
 class OIDCSessionRefresh(SessionRefresh):
     def process_request(self, request):
+        expiration = request.session.get('oidc_id_token_expiration', 0)
         if (
             request.user.is_authenticated
             and request.session.get(BACKEND_SESSION_KEY) == 'accounts.backends.KeycloakOIDCAuthenticationBackend'
             and request.path not in self.exempt_urls
             and request.method not in ('GET', 'HEAD', 'OPTIONS')
-            and request.session.get('oidc_id_token_expiration', 0) <= time.time()
+            and expiration <= time.time()
         ):
             # Нельзя выполнять POST со старыми полномочиями, пока GET не обновил вход.
             return HttpResponseForbidden('Срок подтверждения входа истёк. Обновите страницу и повторите действие.')

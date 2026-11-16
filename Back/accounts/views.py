@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import SuspiciousOperation
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -35,14 +36,18 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
     def login_success(self):
         response = super().login_success()
         self.request.session.pop('oidc_login_next', None)
-        expiration = self.request.session.get('oidc_verified_exp', 0)
-        self.request.session['oidc_id_token_expiration'] = min(
-            self.request.session['oidc_id_token_expiration'], expiration,
-        )
+        expiration = self.request.session.get('oidc_verified_exp')
+        if expiration and expiration > 0:
+            current_exp = self.request.session.get('oidc_id_token_expiration')
+            if current_exp and current_exp > 0:
+                self.request.session['oidc_id_token_expiration'] = min(current_exp, expiration)
+            else:
+                self.request.session['oidc_id_token_expiration'] = expiration
         return response
 
     def login_failure(self):
-        logout(self.request)
+        if not self.request.user.is_authenticated:
+            logout(self.request)
         messages.error(self.request, 'Вход не выполнен. Проверьте доступ и повторите вход.')
         return redirect('accounts:login')
 
@@ -57,6 +62,25 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
             if status is not None and 400 <= status < 500:
                 return HttpResponse('Вход отклонён сервером авторизации. Повторите вход.', status=400)
             return HttpResponse('Сервис входа временно недоступен. Повторите вход.', status=503)
+        except SuspiciousOperation as exc:
+            logger.warning('Некорректное состояние OIDC сессии или повторный вход: %s', exc)
+            # Внимание: если пользователь нажал стрелочку "Назад" в браузере, сессия OIDC уже была использована.
+            # Мы НЕ вызываем logout(request), чтобы не разрушать сессию авторизованного пользователя!
+            # Возвращаем status=400 со скриптом автоматического возврата в приложение.
+            return HttpResponse(
+                '<!DOCTYPE html><html><head>'
+                '<meta http-equiv="refresh" content="0;url=/equipment/">'
+                '<script>window.location.replace("/equipment/");</script>'
+                '</head><body><p>Перенаправление в каталог...</p></body></html>',
+                status=400,
+                content_type='text/html; charset=utf-8',
+            )
+        except Exception as exc:
+            logger.exception('Непредвиденная ошибка при обработке OIDC callback: %s', exc)
+            if not request.user.is_authenticated:
+                logout(request)
+            messages.error(request, 'Произошла ошибка при входе. Пожалуйста, повторите попытку.')
+            return redirect('accounts:login')
 
 
 class CustomOIDCAuthenticateView(OIDCAuthenticationRequestView):
@@ -86,14 +110,13 @@ def admin_login(request):
 def logout_view(request):
     id_token = request.session.get('oidc_id_token')
     logout(request)
+    params = {
+        'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
+        'client_id': settings.OIDC_RP_CLIENT_ID,
+    }
     if id_token:
-        params = {
-            'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
-            'client_id': settings.OIDC_RP_CLIENT_ID,
-            'id_token_hint': id_token,
-        }
-        return redirect(settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode(params))
-    return redirect('/')
+        params['id_token_hint'] = id_token
+    return redirect(settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode(params))
 
 
 @login_required
@@ -107,9 +130,9 @@ def profile_view(request):
     profile = getattr(request.user, 'profile', None)
 
     # Достаем все бронирования этого пользователя вместе с названиями оборудования
-    bookings = request.user.bookings.select_related(
+    bookings = request.user.loans.select_related(
         'equipment', 'equipment__category'
-    ).order_by('-created_at')
+    ).order_by('-start_time')
 
     return render(request, 'accounts/profile.html', {
         'profile': profile,

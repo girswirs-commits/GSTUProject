@@ -1,31 +1,23 @@
 """
-Настройки отображения бронирований в стандартной панели администратора Django (/admin/).
-Здесь настраиваются фильтры, поиск и колонки таблицы бронирований.
+Настройки отображения журнала выдач в панели администратора Django.
 """
 
 from django.contrib import admin
-from .models import Booking
+from .models import LoanJournal
 
 
-@admin.register(Booking)
-class BookingAdmin(admin.ModelAdmin):
-    # Колонки в общем списке бронирований
-    list_display = ('id', 'equipment', 'user', 'start_date', 'end_date', 'status', 'created_at')
-
-    # Боковые фильтры по статусу и датам
-    list_filter = ('status', 'start_date', 'end_date', 'created_at')
-
-    # Поиск по названию оборудования, инвентарнику и данным пользователя
-    search_fields = (
-        'equipment__name',
-        'equipment__inventory_number',
-        'user__email',
-        'user__first_name',
-        'user__last_name'
-    )
-
-    # Позволяет менять статус брони прямо в списке без захода внутрь каждой записи
+@admin.register(LoanJournal)
+class LoanJournalAdmin(admin.ModelAdmin):
+    list_display = ('id', 'get_item', 'user', 'quantity', 'start_time', 'due_time', 'actual_issued_at', 'returned_at', 'status')
+    list_filter = ('status', 'start_time', 'due_time')
+    search_fields = ('equipment__name', 'equipment__serial_num', 'inventory_batch__name', 'user__email')
     list_editable = ('status',)
+    date_hierarchy = 'start_time'
 
-    # Удобная панель навигации по годам и месяцам начала бронирования
-    date_hierarchy = 'start_date'
+    @admin.display(description='Предмет выдачи')
+    def get_item(self, obj):
+        if obj.equipment:
+            return f"Оборудование: {obj.equipment.name} [#{obj.equipment.serial_num}]"
+        if obj.inventory_batch:
+            return f"Методичка: {obj.inventory_batch.name}"
+        return "Не указан"

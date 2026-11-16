@@ -1,4 +1,6 @@
-"""Проверка OIDC ID token и обновление ранее связанного Django-пользователя."""
+"""
+Проверка OIDC токенов и аутентификация через Keycloak для модели app.users.
+"""
 
 import logging
 from uuid import UUID
@@ -16,12 +18,11 @@ User = get_user_model()
 
 class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
     """
-    Наш собственный обработчик входа через Keycloak 26.x.
-    Связывает входящие OIDC токены с моделями User и UserProfile.
+    Обработчик входа через Keycloak 26.x.
+    Связывает входящие OIDC токены с пользователями app.users по UUID и email.
     """
 
     def _verify_jws(self, token, key):
-        # mozilla-django-oidc 5.0.2 не проверяет audience и issuer сама.
         import jwt
         try:
             if jwt.get_unverified_header(token).get('alg') != 'RS256':
@@ -42,7 +43,6 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             raise SuspiciousOperation('ID token не прошёл проверку.') from exc
 
     def get_payload_data(self, token, key):
-        # Неподписанные токены не допускаются даже при ошибочной настройке библиотеки.
         return self._verify_jws(token, key)
 
     def verify_token(self, token, **kwargs):
@@ -64,10 +64,11 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
     def store_tokens(self, access_token, id_token):
         super().store_tokens(access_token, id_token)
+        self.request.session['oidc_id_token'] = id_token
         self.request.session['oidc_verified_exp'] = self._verified_exp
+        self.request.session.modified = True
 
     def get_userinfo(self, access_token, id_token, payload):
-        # Ошибка сети останавливает вход. Подмена sub через userinfo недопустима.
         userinfo = super().get_userinfo(access_token, id_token, payload)
         if not isinstance(userinfo, dict) or userinfo.get('sub') != payload.get('sub'):
             raise SuspiciousOperation('sub userinfo не совпадает с ID token.')
@@ -92,41 +93,44 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         return True
 
     def get_user(self, user_id):
-        user = super().get_user(user_id)
-        return user if user and self.user_can_authenticate(user) else None
+        try:
+            user = self.UserModel.objects.get(pk=user_id)
+            return user if user and not user.is_blocked else user
+        except self.UserModel.DoesNotExist:
+            return None
 
     def filter_users_by_claims(self, claims):
-        """
-        Ищем пользователя по UUID из проверенного sub одного настроенного issuer.
-        """
         try:
-            subject = UUID(claims['sub'])
+            subject = str(UUID(claims['sub']))
         except (KeyError, ValueError, TypeError, AttributeError):
             raise SuspiciousOperation('В OIDC claims отсутствует корректный UUID sub.')
-        return self.UserModel.objects.filter(profile__keycloak_id=subject)
+
+        # 1. Поиск строго по keycloak_id (UUID)
+        qs = self.UserModel.objects.filter(keycloak_id=subject)
+        if qs.exists():
+            return qs
+
+        # 2. Если по keycloak_id не найден, проверяем email среди пользователей без UUID
+        email = claims.get('email', '').strip().lower()
+        if email:
+            return self.UserModel.objects.filter(email__iexact=email, keycloak_id__isnull=True)
+
+        return self.UserModel.objects.none()
 
     def _extract_roles(self, claims):
-        """
-        Вытаскиваем роли из токена Keycloak.
-        Keycloak может положить роли в разные места токена в зависимости от мапперов,
-        поэтому мы проверяем все стандартные варианты.
-        """
         roles = []
-        # Вариант 1: прямой клейм 'roles'
         if 'roles' in claims:
             if isinstance(claims['roles'], list):
                 roles.extend(claims['roles'])
             elif isinstance(claims['roles'], str):
                 roles.append(claims['roles'])
 
-        # Вариант 2: стандартный блок ролей реалма realm_access.roles
         realm_access = claims.get('realm_access', {})
         if isinstance(realm_access, dict):
             realm_roles = realm_access.get('roles', [])
             if isinstance(realm_roles, list):
                 roles.extend(realm_roles)
 
-        # Вариант 3: роли конкретного клиента (resource_access)
         resource_access = claims.get('resource_access', {})
         if isinstance(resource_access, dict):
             client_access = resource_access.get(settings.OIDC_RP_CLIENT_ID, {})
@@ -139,47 +143,58 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
     @transaction.atomic
     def _sync_user_data(self, user, claims):
-        """
-        Обновляем поля пользователя в Django на основе свежих данных из Keycloak.
-        """
-        first_name = claims.get('given_name', '')
-        last_name = claims.get('family_name', '')
-        subject = UUID(claims['sub'])
-        profile = user.profile
-        if profile.keycloak_id != subject:
+        subject = str(UUID(claims['sub']))
+        if user.keycloak_id and user.keycloak_id != subject:
             raise SuspiciousOperation('UUID не совпадает с привязкой пользователя.')
+
         email = claims.get('email', '').strip().lower()
         if not email or self.UserModel.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
             raise SuspiciousOperation('Email недоступен для этого UUID.')
-        user.email = email
-        user.username = f'kc_{subject}'
 
-        # Если имя или фамилия поменялись — обновляем
-        if first_name and user.first_name != first_name:
-            user.first_name = first_name
-        if last_name and user.last_name != last_name:
-            user.last_name = last_name
+        if email and user.email != email:
+            user.email = email
+            user.save(update_fields=['email'])
 
-        role = application_role(self._extract_roles(claims))
+        if user.keycloak_id != subject:
+            user.keycloak_id = subject
+            user.save(update_fields=['keycloak_id'])
+
+        roles = self._extract_roles(claims)
+        role = application_role(roles)
         apply_role(user, role)
-        profile = user.profile
-        if profile:
-            # Если пришла группа (из атрибутов Keycloak) — сохраняем её
-            group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
-            if group_name:
-                profile.group_name = group_name
-            profile.save()
+
+        group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
+        if group_name and user.group_name != group_name:
+            user.group_name = group_name
+            user.save(update_fields=['group_name'])
 
     def create_user(self, claims):
-        raise SuspiciousOperation('Пользователь должен быть предварительно импортирован или привязан.')
+        subject_raw = claims['sub']
+        subject = str(UUID(subject_raw))
+        email = claims.get('email', '').strip().lower()
+        if not email or self.UserModel.objects.filter(email__iexact=email).exists():
+            return None
+
+        roles = self._extract_roles(claims)
+        role = application_role(roles)
+        if not role:
+            return None
+        group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
+
+        user = self.UserModel.objects.create(
+            id=UUID(subject),
+            email=email,
+            keycloak_id=subject,
+            role=role,
+            group_name=group_name
+        )
+        logger.info(f"Создан новый пользователь из Keycloak: {user.email} [{user.role}]")
+        return user
 
     def update_user(self, user, claims):
-        """
-        Обновляем уже существующего пользователя при каждом повторном входе.
-        """
         try:
             self._sync_user_data(user, claims)
         except IntegrityError as exc:
-            raise SuspiciousOperation('Конфликт email при обновлении пользователя.') from exc
+            raise SuspiciousOperation('Конфликт данных при обновлении пользователя.') from exc
         logger.info(f"Обновлены данные пользователя из Keycloak: {user.email}")
         return user if application_role(self._extract_roles(claims)) else None

@@ -1,39 +1,36 @@
 """
-Регистрация моделей оборудования в панели администратора Django.
-Позволяет лаборанту быстро добавлять новые железки, менять категории
-и управлять статусами прямо из админки.
+Регистрация моделей каталога оборудования и методичек в панели администратора Django.
 """
 
 from django.contrib import admin
-from .models import Category, Equipment, EquipmentRequest
+from .models import Category, Equipment, InventoryBatch, EquipmentRequest
 
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ('name', 'slug', 'equipment_count')
-    # При вводе названия slug будет генерироваться автоматически на лету
-    prepopulated_fields = {'slug': ('name',)}
+    list_display = ('id', 'name', 'created_at')
     search_fields = ('name',)
-
-    # Показываем прямо в списке, сколько приборов привязано к этой категории
-    def equipment_count(self, obj):
-        return obj.equipment.count()
-    equipment_count.short_description = 'Количество единиц'
 
 
 @admin.register(Equipment)
 class EquipmentAdmin(admin.ModelAdmin):
-    list_display = ('name', 'inventory_number', 'category', 'status', 'is_active')
-    list_filter = ('category', 'status', 'is_active')
-    search_fields = ('name', 'inventory_number', 'description')
-    # Разрешаем менять статус и видимость прямо в таблице без захода внутрь записи
-    list_editable = ('status', 'is_active')
+    list_display = ('id', 'name', 'serial_num', 'category', 'status', 'condition', 'created_at')
+    list_filter = ('category', 'status', 'condition')
+    search_fields = ('name', 'serial_num')
+    list_editable = ('status', 'condition')
+
+
+@admin.register(InventoryBatch)
+class InventoryBatchAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'category', 'available_quantity', 'total_quantity', 'created_at')
+    list_filter = ('category',)
+    search_fields = ('name',)
+    list_editable = ('available_quantity', 'total_quantity')
 
 
 @admin.register(EquipmentRequest)
 class EquipmentRequestAdmin(admin.ModelAdmin):
-    list_display = ('id', 'title', 'request_type', 'user', 'status', 'created_at')
+    list_display = ('id', 'request_type', 'user', 'equipment', 'requested_item_name', 'status', 'created_at')
     list_filter = ('request_type', 'status', 'created_at')
-    search_fields = ('title', 'description', 'user__email', 'user__first_name', 'user__last_name')
-    # Можно менять статус заявки прямо в общем списке
+    search_fields = ('requested_item_name', 'description', 'user__email')
     list_editable = ('status',)

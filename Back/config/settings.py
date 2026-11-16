@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'mozilla_django_oidc',      # вход через OpenID Connect (Keycloak)
 
     # Наши приложения проекта
+    'api.apps.ApiConfig',                    # JSON REST API для взаимодействия с фронтендом
     'accounts.apps.AccountsConfig',          # профили пользователей и роли
     'equipment.apps.EquipmentConfig',        # оборудование, категории, заявки
     'bookings.apps.BookingsConfig',          # учет бронирования и защита от накладок
@@ -72,9 +73,12 @@ MIDDLEWARE = [
 # Главный файл с маршрутами сайта
 ROOT_URLCONF = 'config.urls'
 
-# Настройка путей к HTML-шаблонам (лежат в папке Front/templates)
+# Настройка путей к HTML-шаблонам
 FRONT_DIR = BASE_DIR.parent / 'Front'
+TEST_FRONT_DIR = BASE_DIR.parent / 'test_front'
 template_dirs = []
+if (TEST_FRONT_DIR / 'templates').exists():
+    template_dirs.append(TEST_FRONT_DIR / 'templates')
 if (FRONT_DIR / 'templates').exists():
     template_dirs.append(FRONT_DIR / 'templates')
 template_dirs.append(BASE_DIR / 'templates')
@@ -119,6 +123,9 @@ DATABASES = {
         'PASSWORD': db_password,
         'HOST': db_host,
         'PORT': db_port,
+        'OPTIONS': {
+            'options': '-c search_path=app,public',
+        },
     }
 }
 
@@ -155,8 +162,8 @@ OIDC_USE_NONCE = True
 OIDC_USE_PKCE = True
 OIDC_PKCE_CODE_CHALLENGE_METHOD = 'S256'
 
-# Доступ получают только заранее импортированные/привязанные пользователи.
-OIDC_CREATE_USER = False
+# Автосоздание пользователя при первом успешном входе через Keycloak
+OIDC_CREATE_USER = True
 
 OIDC_RP_SCOPES = 'openid email profile'
 OIDC_CALLBACK_CLASS = 'accounts.views.CustomOIDCCallbackView'
@@ -189,6 +196,8 @@ USE_TZ = True
 # Статические файлы (наши CSS, JS скрипты)
 STATIC_URL = '/static/'
 static_dirs = []
+if (TEST_FRONT_DIR / 'static').exists():
+    static_dirs.append(TEST_FRONT_DIR / 'static')
 if (FRONT_DIR / 'static').exists():
     static_dirs.append(FRONT_DIR / 'static')
 STATICFILES_DIRS = static_dirs
@@ -209,4 +218,32 @@ APP_ORIGIN = os.environ.get('APP_ORIGIN', 'http://localhost:8000').rstrip('/')
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] {levelname} {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+    },
 }
