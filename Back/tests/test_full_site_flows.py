@@ -88,6 +88,20 @@ class EquipmentCatalogTests(TestCase):
         self.assertContains(resp, "График текущей и предстоящей занятости")
         self.assertContains(resp, "Забронировано")
 
+    def test_decommissioned_equipment_detail_shows_unavailable_not_repair(self):
+        decomm = Equipment.objects.create(
+            name="Генератор сигналов Rigol",
+            inventory_number="INS-GEN-TEST",
+            category=self.cat1,
+            status="blacklist",
+            condition="broken"
+        )
+        resp = self.client.get(f"/equipment/{decomm.id}/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Недоступно")
+        self.assertContains(resp, "В данный момент единица недоступна для бронирования")
+        self.assertNotContains(resp, "В данный момент единица находится на ремонте / обслуживании")
+
 
 class EquipmentRequestsTests(TestCase):
     def setUp(self):
@@ -147,6 +161,40 @@ class EquipmentRequestsTests(TestCase):
         self.assertEqual(req.request_type, "repair")
         self.assertEqual(req.equipment, self.eq)
 
+    def test_decommissioned_and_lost_excluded_from_repair_request(self):
+        login(self.client, self.student)
+        decomm = Equipment.objects.create(
+            name="Старый генератор",
+            serial_num="GEN-DECOMM-01",
+            category=self.cat,
+            status="blacklist",
+            condition="broken",
+        )
+        lost = Equipment.objects.create(
+            name="Утерянный мультиметр",
+            serial_num="UNI-LOST-01",
+            category=self.cat,
+            status="available",
+            condition="lost",
+        )
+        # 1. Проверяем, что в форме создания заявки эти единицы отсутствуют в выпадающем списке
+        resp = self.client.get("/equipment/requests/new/")
+        self.assertEqual(resp.status_code, 200)
+        form = resp.context["form"]
+        dropdown_ids = list(form.fields["equipment"].queryset.values_list("id", flat=True))
+        self.assertIn(self.eq.id, dropdown_ids)
+        self.assertNotIn(decomm.id, dropdown_ids)
+        self.assertNotIn(lost.id, dropdown_ids)
+
+        # 2. Проверяем валидацию формы: попытка отправить списанное или утерянное на ремонт отклоняется
+        resp_decomm = self.client.post("/equipment/requests/new/", {
+            "request_type": "repair",
+            "equipment": decomm.id,
+            "description": "Попытка починить списанное",
+        })
+        self.assertEqual(resp_decomm.status_code, 200)
+        self.assertTrue(resp_decomm.context["form"].has_error("equipment"))
+
     def test_create_new_purchase_request_success(self):
         login(self.client, self.student)
         resp = self.client.post("/equipment/requests/new/", {
@@ -175,6 +223,85 @@ class EquipmentRequestsTests(TestCase):
         req.refresh_from_db()
         self.assertEqual(req.status, "approved")
         self.assertEqual(req.resolved_by, self.admin)
+
+    def test_repair_request_actions_sync_equipment_condition_and_status(self):
+        # 1. При создании заявки на рассмотрении прибор доступен и исправен
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+        self.assertEqual(self.eq.status_badge_text, "Доступно")
+        self.assertEqual(self.eq.get_condition_display(), "Исправно")
+
+        req = EquipmentRequest.objects.create(
+            request_type="repair",
+            equipment=self.eq,
+            user=self.student,
+            description="Сгорел нагреватель",
+            status="pending"
+        )
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+
+        # 2. Действие "Одобрить" -> переводит прибор в "В ремонте" / "Неисправно"
+        login(self.client, self.admin)
+        resp = self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "approved"})
+        self.assertEqual(resp.status_code, 302)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "approved")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "repair")
+        self.assertEqual(self.eq.condition, "broken")
+        self.assertEqual(self.eq.status_badge_text, "В ремонте")
+        self.assertEqual(self.eq.get_condition_display(), "Неисправно")
+
+        # 3. Действие "Выполнено" -> возвращает прибор в "Доступно" / "Исправно"
+        resp = self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "completed"})
+        self.assertEqual(resp.status_code, 302)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "completed")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+        self.assertEqual(self.eq.status_badge_text, "Доступно")
+        self.assertEqual(self.eq.get_condition_display(), "Исправно")
+
+        # 4. Повторное "Одобрить", затем "Отклонить" -> возвращает прибор в "Доступно" / "Исправно"
+        self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "approved"})
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "repair")
+        self.assertEqual(self.eq.condition, "broken")
+
+        resp = self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "rejected"})
+        self.assertEqual(resp.status_code, 302)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "rejected")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+        self.assertEqual(self.eq.status_badge_text, "Доступно")
+        self.assertEqual(self.eq.get_condition_display(), "Исправно")
+
+        # 5. Действие "Не выполнено" (failed) -> переводит прибор в "Недоступно" (Неисправно / списано)
+        resp = self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "failed"})
+        self.assertEqual(resp.status_code, 302)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "failed")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "blacklist")
+        self.assertEqual(self.eq.condition, "broken")
+        self.assertEqual(self.eq.status_badge_text, "Недоступно")
+        self.assertEqual(self.eq.get_condition_display(), "Неисправно")
+
+        # 6. Если затем заявка переводится в "Выполнено", прибор возвращается в "Доступно" / "Исправно"
+        resp = self.client.post(f"/equipment/requests/{req.id}/status/", {"status": "completed"})
+        self.assertEqual(resp.status_code, 302)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "completed")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+        self.assertEqual(self.eq.status_badge_text, "Доступно")
+        self.assertEqual(self.eq.get_condition_display(), "Исправно")
 
 
 class BookingsWorkflowTests(TestCase):
@@ -328,3 +455,19 @@ class BookingsWorkflowTests(TestCase):
         self.assertEqual(overdue_loan.status, "overdue")
         self.student.refresh_from_db()
         self.assertTrue(self.student.is_blocked)
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.condition, "lost")
+        self.assertEqual(self.eq.status, "blacklist")
+        self.assertEqual(self.eq.status_badge_text, "Недоступно")
+        self.assertEqual(self.eq.get_condition_display(), "Утеряно")
+
+        # Возврат просроченного оборудования возвращает его в строй
+        login(self.client, self.admin)
+        ret_resp = self.client.post(f"/bookings/{overdue_loan.pk}/action/return/")
+        self.assertEqual(ret_resp.status_code, 302)
+        overdue_loan.refresh_from_db()
+        self.assertEqual(overdue_loan.status, "returned")
+        self.eq.refresh_from_db()
+        self.assertEqual(self.eq.status, "available")
+        self.assertEqual(self.eq.condition, "ok")
+        self.assertEqual(self.eq.status_badge_text, "Доступно")

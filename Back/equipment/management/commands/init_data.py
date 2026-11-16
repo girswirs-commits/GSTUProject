@@ -41,6 +41,8 @@ class Command(BaseCommand):
             ('Набор датчиков Waveshare Sensor Kit (13 шт)', 'SEN-KIT-01', 'Сенсоры и датчики', 'available', 'ok'),
             ('Маршрутизатор MikroTik hEX S (RB760iGS)', 'NET-MIK-01', 'Сетевое оборудование', 'available', 'ok'),
             ('Управляемый коммутатор Cisco Catalyst 2960-X', 'NET-CIS-02', 'Сетевое оборудование', 'available', 'ok'),
+            ('Лабораторный генератор сигналов Rigol DG1022Z', 'INS-GEN-OLD', 'Измерительные приборы', 'blacklist', 'broken'),
+            ('Цифровой мультиметр Uni-T UT61E', 'INS-UNI-LOST', 'Измерительные приборы', 'blacklist', 'lost'),
         ]
 
         eq_created = 0

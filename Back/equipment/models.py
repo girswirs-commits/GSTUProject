@@ -44,7 +44,7 @@ class Equipment(models.Model):
         ('reserved', 'Забронировано'),
         ('issued', 'Выдано на руки'),
         ('repair', 'В ремонте'),
-        ('blacklist', 'В черном списке / Списано'),
+        ('blacklist', 'Недоступно'),
     ]
 
     CONDITION_CHOICES = [
@@ -108,6 +108,34 @@ class Equipment(models.Model):
     def is_active(self):
         return self.status != 'blacklist'
 
+    @property
+    def status_badge_text(self):
+        if self.condition == 'lost' or self.status == 'blacklist':
+            return 'Недоступно'
+        if self.status == 'repair' or self.condition == 'broken':
+            return 'В ремонте'
+        if self.status == 'reserved':
+            return 'Забронировано'
+        if self.status == 'issued':
+            return 'Выдано на руки'
+        if self.is_available:
+            return 'Доступно'
+        return 'Недоступно'
+
+    @property
+    def status_badge_class(self):
+        if self.condition == 'lost' or self.status == 'blacklist':
+            return 'badge-danger'
+        if self.status == 'repair' or self.condition == 'broken':
+            return 'badge-repair'
+        if self.status == 'reserved':
+            return 'badge-reserved'
+        if self.status == 'issued':
+            return 'badge-issued'
+        if self.is_available:
+            return 'badge-available'
+        return 'badge-secondary'
+
 
 class InventoryBatch(models.Model):
     """
@@ -150,6 +178,7 @@ class EquipmentRequest(models.Model):
         ('approved', 'Одобрено'),
         ('in_progress', 'В процессе ремонта/закупки'),
         ('completed', 'Выполнено'),
+        ('failed', 'Не выполнено'),
         ('rejected', 'Отклонено'),
     ]
 
@@ -213,3 +242,65 @@ class EquipmentRequest(models.Model):
     @property
     def title(self):
         return self.equipment.name if self.equipment else (self.requested_item_name or '')
+
+    def sync_equipment_status(self):
+        """
+        Синхронизирует статус и физическое состояние оборудования в каталоге
+        в зависимости от действия / статуса заявки на ремонт.
+        """
+        if not self.equipment_id or self.request_type != 'repair':
+            return
+
+        eq = self.equipment
+
+        # 1. Если заявка помечена как "Не выполнено" (failed) -> ремонт не удался, прибор неисправен и списан (Недоступно / Неисправно)
+        if self.status == 'failed':
+            eq.status = 'blacklist'
+            eq.condition = 'broken'
+            eq.save(update_fields=['status', 'condition'])
+            return
+
+        # Если оборудование утеряно, не перезаписываем его статус заявками на ремонт
+        if eq.condition == 'lost':
+            return
+
+        # 2. Проверяем наличие активных заявок на ремонт (одобренные или в процессе ремонта)
+        has_active_repair = EquipmentRequest.objects.filter(
+            equipment=eq,
+            request_type='repair',
+            status__in=['approved', 'in_progress']
+        ).exists()
+
+        if has_active_repair:
+            # Одобрено -> прибор неисправен и находится в ремонте
+            if eq.status != 'repair' or eq.condition != 'broken':
+                eq.status = 'repair'
+                eq.condition = 'broken'
+                eq.save(update_fields=['status', 'condition'])
+        else:
+            # Выполнено / Отклонено / На рассмотрении -> прибор возвращается в строй (исправно и доступно)
+            # (если до этого находился в ремонте, был неисправен или списан по невыполненной заявке)
+            if eq.status in ('repair', 'blacklist') or eq.condition == 'broken':
+                eq.status = 'available'
+                eq.condition = 'ok'
+                eq.save(update_fields=['status', 'condition'])
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.sync_equipment_status()
+
+    def delete(self, *args, **kwargs):
+        eq = self.equipment
+        res = super().delete(*args, **kwargs)
+        if eq and self.request_type == 'repair':
+            if eq.status != 'blacklist' and eq.condition != 'lost':
+                has_active_repair = EquipmentRequest.objects.filter(
+                    equipment=eq,
+                    request_type='repair',
+                    status__in=['approved', 'in_progress']
+                ).exists()
+                if not has_active_repair and (eq.status == 'repair' or eq.condition == 'broken'):
+                    eq.status = 'available'
+                    eq.condition = 'ok'
+                    eq.save(update_fields=['status', 'condition'])
+        return res

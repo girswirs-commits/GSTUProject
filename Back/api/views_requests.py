@@ -153,6 +153,7 @@ def admin_resolve_request(request, pk):
     req.resolved_by = request.user
     req.resolved_at = timezone.now()
     req.save(update_fields=['status', 'admin_comment', 'resolved_by', 'resolved_at'])
+    req.sync_equipment_status()
 
     return JsonResponse({
         'status': 'success',

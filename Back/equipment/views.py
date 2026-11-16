@@ -14,6 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 from .models import Equipment, Category, EquipmentRequest
 from .forms import EquipmentRequestForm
+from notifications.tasks import block_overdue_users
 
 
 def equipment_list(request):
@@ -24,7 +25,8 @@ def equipment_list(request):
     - фильтрацию по выбранной категории;
     - фильтрацию по статусу (доступно, забронировано, выдано, в ремонте, списано).
     """
-    queryset = Equipment.objects.exclude(status='blacklist').select_related('category')
+    block_overdue_users()
+    queryset = Equipment.objects.select_related('category')
 
     # 1. Поисковая строка
     q = request.GET.get('q', '').strip()
@@ -52,7 +54,14 @@ def equipment_list(request):
     }
     canonical_status = status_map.get(raw_status, raw_status)
     if canonical_status in ('available', 'reserved', 'issued', 'repair', 'blacklist'):
-        queryset = queryset.filter(status=canonical_status)
+        if canonical_status == 'blacklist':
+            queryset = queryset.filter(Q(status='blacklist') | Q(condition='lost'))
+        elif canonical_status == 'repair':
+            queryset = queryset.filter(Q(status='repair') | Q(condition='broken')).exclude(status='blacklist').exclude(condition='lost')
+        elif canonical_status == 'available':
+            queryset = queryset.filter(status='available', condition__in=['ok', 'damaged_case']).exclude(status='blacklist')
+        else:
+            queryset = queryset.filter(status=canonical_status)
 
     categories = Category.objects.all()
     is_user_blocked = bool(request.user.is_authenticated and getattr(request.user, 'is_blocked', False))
@@ -125,9 +134,9 @@ def requests_list(request):
     else:
         requests_qs = EquipmentRequest.objects.filter(user=request.user).order_by('-created_at')
 
-    # Можно отфильтровать по статусу: новые, одобренные, выполненные, отклоненные
+    # Можно отфильтровать по статусу: новые, одобренные, выполненные, не выполненные, отклоненные
     status_filter = request.GET.get('status')
-    if status_filter in ('pending', 'approved', 'rejected', 'completed'):
+    if status_filter in ('pending', 'approved', 'rejected', 'completed', 'failed'):
         requests_qs = requests_qs.filter(status=status_filter)
 
     return render(request, 'equipment/requests_list.html', {
@@ -152,11 +161,37 @@ def request_status_update(request, pk):
     req_obj = get_object_or_404(EquipmentRequest, pk=pk)
     new_status = request.POST.get('status')
 
-    if new_status in ('pending', 'approved', 'rejected', 'completed'):
+    if new_status in ('pending', 'approved', 'rejected', 'completed', 'failed'):
         req_obj.status = new_status
         req_obj.resolved_by = request.user
         req_obj.resolved_at = timezone.now()
         req_obj.save(update_fields=['status', 'resolved_by', 'resolved_at'])
-        messages.success(request, f"Статус заявки #{req_obj.id} изменен на: {req_obj.get_status_display()}.")
+        req_obj.sync_equipment_status()
+
+        if req_obj.equipment and req_obj.request_type == 'repair':
+            if new_status == 'approved':
+                messages.success(
+                    request,
+                    f"Заявка #{req_obj.id} одобрена. Оборудование '{req_obj.equipment.name}' переведено в ремонт (Неисправно / В ремонте)."
+                )
+            elif new_status == 'completed':
+                messages.success(
+                    request,
+                    f"Заявка #{req_obj.id} выполнена. Оборудование '{req_obj.equipment.name}' успешно отремонтировано (Исправно / Доступно)."
+                )
+            elif new_status == 'failed':
+                messages.success(
+                    request,
+                    f"Заявка #{req_obj.id} отмечена как 'Не выполнено'. Оборудование '{req_obj.equipment.name}' признано неисправным и списано (Неисправно / Недоступно)."
+                )
+            elif new_status == 'rejected':
+                messages.success(
+                    request,
+                    f"Заявка #{req_obj.id} отклонена. Оборудование '{req_obj.equipment.name}' признано исправным (Исправно / Доступно)."
+                )
+            else:
+                messages.success(request, f"Заявка #{req_obj.id} возвращена на рассмотрение.")
+        else:
+            messages.success(request, f"Статус заявки #{req_obj.id} изменен на: {req_obj.get_status_display()}.")
 
     return redirect('equipment:requests_list')

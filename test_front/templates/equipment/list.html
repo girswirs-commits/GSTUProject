@@ -50,7 +50,7 @@
       <option value="reserved" {% if selected_status == 'reserved' %}selected{% endif %}>Забронировано</option>
       <option value="issued" {% if selected_status == 'issued' %}selected{% endif %}>Выдано на руки</option>
       <option value="repair" {% if selected_status == 'repair' or selected_status == 'maintenance' %}selected{% endif %}>В ремонте</option>
-      <option value="blacklist" {% if selected_status == 'blacklist' or selected_status == 'written_off' %}selected{% endif %}>Списано</option>
+      <option value="blacklist" {% if selected_status == 'blacklist' or selected_status == 'written_off' %}selected{% endif %}>Недоступно</option>
     </select>
   </div>
 
@@ -79,7 +79,7 @@
         <p class="equipment-desc">{{ eq.description|default:"Техническое описание отсутствует." }}</p>
 
         <div class="equipment-footer">
-          <span class="badge badge-{{ eq.status }}">{{ eq.get_status_display }}</span>
+          <span class="badge {{ eq.status_badge_class }}">{{ eq.status_badge_text }}</span>
 
           <div style="display: flex; gap: 0.5rem;">
             <a href="{% url 'equipment:detail' eq.id %}" class="btn btn-secondary btn-sm">Детали</a>

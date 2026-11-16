@@ -404,8 +404,8 @@ body {
   color: var(--warning);
 }
 
-/* Красные (списано, просрочено, отменено, черный список) */
-.badge-written_off, .badge-expired, .badge-rejected, .badge-danger, .badge-blacklist {
+/* Красные (списано, просрочено, отменено, черный список, не выполнено) */
+.badge-written_off, .badge-expired, .badge-rejected, .badge-failed, .badge-danger, .badge-blacklist {
   background-color: var(--danger-bg);
   color: var(--danger);
 }

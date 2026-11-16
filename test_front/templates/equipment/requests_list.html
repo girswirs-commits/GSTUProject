@@ -31,6 +31,9 @@
     <a href="?status=completed" class="btn btn-sm {% if selected_status == 'completed' %}btn-primary{% else %}btn-secondary{% endif %}">
       Выполненные
     </a>
+    <a href="?status=failed" class="btn btn-sm {% if selected_status == 'failed' %}btn-primary{% else %}btn-secondary{% endif %}">
+      Не выполненные
+    </a>
     <a href="?status=rejected" class="btn btn-sm {% if selected_status == 'rejected' %}btn-primary{% else %}btn-secondary{% endif %}">
       Отклоненные
     </a>
@@ -88,6 +91,7 @@
                       <option value="pending" {% if r.status == 'pending' %}selected{% endif %}>На рассмотрении</option>
                       <option value="approved" {% if r.status == 'approved' %}selected{% endif %}>Одобрить</option>
                       <option value="completed" {% if r.status == 'completed' %}selected{% endif %}>Выполнено</option>
+                      <option value="failed" {% if r.status == 'failed' %}selected{% endif %}>Не выполнено</option>
                       <option value="rejected" {% if r.status == 'rejected' %}selected{% endif %}>Отклонить</option>
                     </select>
                   </form>

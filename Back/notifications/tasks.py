@@ -60,6 +60,12 @@ def block_overdue_users():
         loan.status = 'overdue'
         loan.save(update_fields=['status'])
 
+        # При просрочке возврата прибор переводится в состояние "Утеряно" / "Недоступно" в каталоге
+        if loan.equipment:
+            loan.equipment.condition = 'lost'
+            loan.equipment.status = 'blacklist'
+            loan.equipment.save(update_fields=['condition', 'status'])
+
         user = loan.user
         if not user.is_blocked:
             item_desc = f"#{loan.equipment.serial_num}" if loan.equipment else f"'{loan.inventory_batch.name}'"
@@ -71,5 +77,13 @@ def block_overdue_users():
             logger.warning(
                 f"[Автоблокировка] Пользователь {user.email} заблокирован за просрочку возврата {item_desc}."
             )
+
+    # Для уже существующих записей со статусом overdue также синхронизируем состояние оборудования
+    existing_overdue = LoanJournal.objects.filter(status='overdue').select_related('equipment')
+    for loan in existing_overdue:
+        if loan.equipment and (loan.equipment.condition != 'lost' or loan.equipment.status != 'blacklist'):
+            loan.equipment.condition = 'lost'
+            loan.equipment.status = 'blacklist'
+            loan.equipment.save(update_fields=['condition', 'status'])
 
     logger.info(f"[Автоблокировка] Проверка завершена. Заблокировано новых должников: {blocked_count}.")

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS app.equipment_requests (
     description TEXT NOT NULL,
     
     -- Статус рассмотрения заявки
-    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'in_progress', 'completed', 'rejected')),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'in_progress', 'completed', 'failed', 'rejected')),
     
     -- Комментарий администратора/лаборанта по заявке (причина отказа или детали ремонта)
     admin_comment TEXT,

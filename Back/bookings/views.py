@@ -206,7 +206,12 @@ def booking_status_action(request, pk, action):
                     status__in=['reserved', 'issued', 'overdue']
                 ).exclude(pk=pk).exists()
                 if not has_other:
-                    Equipment.objects.filter(pk=booking.equipment_id).update(status='available')
+                    eq_qs = Equipment.objects.filter(pk=booking.equipment_id)
+                    eq_item = eq_qs.first()
+                    if eq_item and eq_item.condition == 'lost':
+                        eq_qs.update(status='available', condition='ok')
+                    else:
+                        eq_qs.update(status='available')
         messages.success(request, f'Статус бронирования #{pk} изменён.')
     else:
         messages.warning(request, 'Действие недоступно в текущем статусе бронирования.')

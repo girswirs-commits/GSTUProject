@@ -19,8 +19,8 @@
       </p>
     </div>
     <div>
-      <span class="badge badge-{{ equipment.status }}" style="font-size: 0.85rem; padding: 0.35rem 0.8rem;">
-        {{ equipment.get_status_display }}
+      <span class="badge {{ equipment.status_badge_class }}" style="font-size: 0.85rem; padding: 0.35rem 0.8rem;">
+        {{ equipment.status_badge_text }}
       </span>
     </div>
   </div>
@@ -33,7 +33,23 @@
   </div>
 
   <div style="display: flex; gap: 1rem; align-items: center; margin-top: 2rem;">
-    {% if equipment.status == 'available' and equipment.condition == 'ok' %}
+    {% if equipment.status == 'blacklist' or equipment.condition == 'lost' %}
+      <span class="badge badge-danger" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+        В данный момент единица недоступна для бронирования
+      </span>
+    {% elif equipment.status == 'repair' or equipment.condition == 'broken' %}
+      <span class="badge badge-repair" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+        В данный момент единица находится на ремонте / обслуживании
+      </span>
+    {% elif equipment.status == 'reserved' %}
+      <span class="badge badge-reserved" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+        В данный момент единица забронирована (см. график занятости ниже)
+      </span>
+    {% elif equipment.status == 'issued' %}
+      <span class="badge badge-issued" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+        В данный момент единица выдана на руки (см. график занятости ниже)
+      </span>
+    {% elif equipment.status == 'available' and equipment.condition == 'ok' %}
       {% if user.is_authenticated %}
         {% if not is_user_blocked %}
           <a href="{% url 'bookings:create' %}?equipment={{ equipment.id }}" class="btn btn-primary" style="padding: 0.75rem 1.5rem;">
@@ -49,22 +65,6 @@
           Войти в систему для бронирования
         </a>
       {% endif %}
-    {% elif equipment.status == 'reserved' %}
-      <span class="badge badge-reserved" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-        В данный момент единица забронирована (см. график занятости ниже)
-      </span>
-    {% elif equipment.status == 'issued' %}
-      <span class="badge badge-issued" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-        В данный момент единица выдана на руки (см. график занятости ниже)
-      </span>
-    {% elif equipment.status == 'repair' or equipment.condition == 'broken' %}
-      <span class="badge badge-repair" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-        В данный момент единица находится на ремонте / обслуживании
-      </span>
-    {% elif equipment.status == 'blacklist' or equipment.condition == 'lost' %}
-      <span class="badge badge-danger" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-        Единица списана или выведена из эксплуатации
-      </span>
     {% else %}
       <span class="badge badge-maintenance" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
         В данный момент единица недоступна для бронирования
