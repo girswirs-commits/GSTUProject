@@ -111,17 +111,35 @@
 
 ### Вариант 1. Автоматический запуск через Docker Compose (Рекомендуемый)
 
-В папке модуля подготовлен `docker-compose.yml`, который поднимает PostgreSQL 16 и автоматически запускает Liquibase для накатывания всех скриптов:
+В папке модуля подготовлен `docker-compose.yml` с PostgreSQL 16 и Liquibase.
+Сначала запустите базу в фоне и дождитесь её готовности, затем отдельно примените миграции:
 
 ```bash
 # 1. Перейдите в папку модуля
 cd liquibase_migration
 
-# 2. Запустите контейнеры
-docker compose up --abort-on-container-exit
+# 2. Запустите PostgreSQL в фоне и дождитесь успешной проверки готовности
+docker compose up -d --wait postgres
+
+# 3. Примените миграции одноразовым запуском Liquibase
+docker compose run --rm liquibase
+
+# 4. Убедитесь, что PostgreSQL продолжает работать
+docker compose ps
 ```
 
-После завершения работы контейнера Liquibase:
+Liquibase выполняет `update` и завершается. Код выхода 0 означает успешное применение
+миграций либо отсутствие новых изменений. При ненулевом коде проверьте сообщение
+об ошибке, прежде чем переходить к проверке таблиц.
+
+Флаг `--abort-on-container-exit` здесь не используется: он останавливает все сервисы
+Compose при завершении любого контейнера, включая успешно завершившийся Liquibase.
+Поэтому после такой команды PostgreSQL тоже остановлен и команды `docker compose exec`
+или подключение через psql/DBeaver не работают. Отдельный запуск базы с `-d`
+оставляет её работать в фоне; `run --rm` удаляет только одноразовый контейнер
+Liquibase после его завершения.
+
+После успешного завершения Liquibase:
 * База данных PostgreSQL будет доступна на порту `localhost:5433` (маппинг 5433:5432).
 * Будет создана схема `app`.
 * Будут созданы таблицы: `app.users`, `app.categories`, `app.equipments`, `app.inventory_batches`, `app.loan_journal`, `app.equipment_requests`, а также сервисные таблицы `public.databasechangelog` и `public.databasechangeloglock`.
@@ -134,6 +152,18 @@ docker compose exec postgres psql -U postgres -d booking_db -c "\dt app.*"
 ```bash
 psql -h localhost -p 5433 -U postgres -d booking_db -c "\dt app.*"
 ```
+
+Для применения следующих миграций повторите `docker compose run --rm liquibase`.
+Если PostgreSQL остановлен, сначала выполните `docker compose up -d --wait postgres`.
+Liquibase учитывает уже выполненные changeset и применяет только новые.
+
+Когда закончите работу, остановите базу:
+
+```bash
+docker compose stop postgres
+```
+
+Данные сохраняются в томе `pg_data` и будут доступны после следующего запуска.
 
 ---
 
