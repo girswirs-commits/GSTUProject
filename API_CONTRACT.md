@@ -29,18 +29,12 @@
     headers: { 'Content-Type': 'application/json' }
   })
   ```
-* При вызовах через **`curl.exe`**:
-  ```powershell
-  # Сохранение куки при логине
-  curl.exe -c cookies.txt http://localhost:8000/accounts/login/
-  
-  # Отправка запросов к API с сохраненной сессией
-  curl.exe -b cookies.txt http://localhost:8000/api/bookings/my/
-  
-  # Или передача напрямую переменной sessionid
-  $sessionId = 'ВСТАВЬ_ЗНАЧЕНИЕ_SESSIONID'
-  curl.exe --include --cookie "sessionid=$sessionId" http://localhost:8000/api/bookings/my/
-  ```
+* Вход выполняется браузерным переходом на `/accounts/login/?refresh=1&next=...`.
+  Endpoint запускает OIDC Code + PKCE. Обычный `curl -c` к странице входа сам
+  не проходит Keycloak и не создаёт авторизованную сессию.
+* Все изменяющие запросы передают `X-CSRFToken` из `/api/auth/csrf/`.
+  При 401 клиент предлагает повторный вход через `login_url`, сохраняя безопасный
+  локальный `next`. Подтверждение полномочий истекает раньше срока Django-сессии.
 
 ---
 
@@ -104,6 +98,8 @@
   {
     "id": "12f888f9-7d4e-4e3f-82ea-6b065ed5dcea",
     "email": "admin@gstu.by",
+    "first_name": "Иван",
+    "last_name": "Иванов",
     "keycloak_id": "12f888f9-7d4e-4e3f-82ea-6b065ed5dcea",
     "role": "admin",
     "is_admin": true,
