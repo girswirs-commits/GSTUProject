@@ -13,3 +13,7 @@ databaseChangeLog:
       file: changelogs/06-create-equipment-requests-table.sql
   - include:
       file: changelogs/07-add-s3-media-tables.sql
+  - include:
+      file: changelogs/08-loan-guarantees-and-audit.sql
+  - include:
+      file: changelogs/09-user-names-and-request-history.sql
