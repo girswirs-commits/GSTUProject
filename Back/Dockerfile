@@ -3,7 +3,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY Back/requirements.txt /app/Back/requirements.txt
 RUN pip install --no-cache-dir -r /app/Back/requirements.txt
-COPY Front /app/Front
 COPY liquibase_migration /app/liquibase_migration
 COPY Back /app/Back
 WORKDIR /app/Back

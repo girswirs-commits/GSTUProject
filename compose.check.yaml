@@ -1,4 +1,4 @@
-# Изолированная БД. Запуск: docker compose -p gstu-check -f compose.check.yaml up --build --abort-on-container-exit --exit-code-from checks
+# Изолированная БД. Запуск: docker compose -p gstu-check -f compose.check.yaml run --build --rm checks
 services:
   db:
     image: postgres:17.11-bookworm
@@ -28,8 +28,8 @@ services:
     entrypoint: [/bin/sh, -ec]
     command:
       - >-
-        liquibase --changelog-file=db.changelog-master.yaml update;
-        liquibase --changelog-file=db.changelog-master.yaml update
+        liquibase --default-schema-name=public --liquibase-schema-name=public --changelog-file=db.changelog-master.yaml update;
+        liquibase --default-schema-name=public --liquibase-schema-name=public --changelog-file=db.changelog-master.yaml update
   checks:
     image: ${CHECK_IMAGE:-gstu-check:local}
     build:

@@ -75,11 +75,7 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'config.urls'
 
 # Настройка путей к HTML-шаблонам
-FRONT_DIR = BASE_DIR.parent / 'Front'
-template_dirs = []
-if (FRONT_DIR / 'templates').exists():
-    template_dirs.append(FRONT_DIR / 'templates')
-template_dirs.append(BASE_DIR / 'templates')
+template_dirs = [BASE_DIR / 'templates']
 
 TEMPLATES = [
     {
@@ -193,10 +189,7 @@ USE_TZ = True
 
 # Статические файлы (наши CSS, JS скрипты)
 STATIC_URL = '/static/'
-static_dirs = []
-if (FRONT_DIR / 'static').exists():
-    static_dirs.append(FRONT_DIR / 'static')
-STATICFILES_DIRS = static_dirs
+STATICFILES_DIRS = []
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
