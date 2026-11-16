@@ -24,7 +24,7 @@ export async function api(path, {method = 'GET', body, signal} = {}) {
     throw new ApiError('Нет соединения с сервером. Проверьте подключение и повторите действие.', 0);
   }
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(data?.detail || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status);
+  if (!response.ok) throw new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status);
   if (data === null) throw new ApiError('Сервер вернул неожиданный ответ. Повторите позже.', response.status);
   return data;
 }

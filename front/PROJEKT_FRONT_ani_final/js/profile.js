@@ -1,0 +1,35 @@
+import {api, query} from './api.js';
+import {$, session, profile, message, showError, loanCard, action} from './ui.js';
+import {requestDialog, renderRequests} from './requests.js';
+const user = await session(true);
+let generation = 0;
+async function bookings() {
+  const current = ++generation, notice = $('#bookings-message'), root = $('#bookings-list');
+  root.replaceChildren(); message(notice, 'Загрузка броней…');
+  try {
+    const items = await api(`/api/bookings/my/?${query(Object.fromEntries(new FormData($('#booking-filter'))))}`);
+    if (current !== generation) return;
+    message(notice, items.length ? '' : 'Бронирований пока нет. Выберите предмет в каталоге.');
+    for (const item of items) {
+      const card = document.createElement('article'); card.className = 'booking-card card'; card.innerHTML = loanCard(item);
+      if (item.status === 'reserved') {
+        const button = document.createElement('button'); button.textContent = 'Отменить бронь';
+        const feedback = document.createElement('p'); feedback.setAttribute('role','status');
+        button.onclick = () => action(button, feedback, async () => {
+          await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await bookings();
+        }); card.append(button, feedback);
+      }
+      root.append(card);
+    }
+  } catch (error) { if (current === generation) showError(notice, error); }
+}
+async function requests() {
+  const notice = $('#requests-message'); message(notice, 'Загрузка заявок…');
+  try { renderRequests($('#requests-list'), await api('/api/requests/')); message(notice); } catch (error) { showError(notice, error); }
+}
+if (user) {
+  profile(user);
+  $('#booking-filter').onsubmit = event => { event.preventDefault(); bookings(); };
+  $('#new-request').onclick = () => requestDialog(user, null, requests);
+  await Promise.all([bookings(), requests()]);
+} else { $('#booking-filter').hidden = true; $('#new-request').hidden = true; }
