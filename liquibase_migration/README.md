@@ -233,5 +233,21 @@ liquibase_migration/
     ├── 03-create-equipment-tables.sql        # Таблицы categories, equipments, inventory_batches
     ├── 04-create-loan-journal-table.sql      # Таблица loan_journal со связкой по UUID к users
     ├── 05-constraints-and-indexes.sql        # ExclusionConstraint (защита от накладок) и индексы
-    └── 06-create-equipment-requests-table.sql # Таблица заявок на ремонт и закупку оборудования
+    ├── 06-create-equipment-requests-table.sql # Таблица заявок на ремонт и закупку оборудования
+    └── 07-add-s3-media-tables.sql            # Поддержка S3: главное фото, галерея изображений, PDF и аватарки
 ```
+
+---
+
+## 5. Интеграция с S3-хранилищем (MinIO)
+
+В `docker-compose.yml` встроен сервис **MinIO** — легковесное объектное S3-хранилище:
+* **S3 API Endpoint**: `http://localhost:9000` (для бэкенда).
+* **MinIO Web Console**: `http://localhost:9001` (логин: `minioadmin`, пароль: `minioadmin`) — интерфейс для просмотра файлов.
+* **Бакет**: `booking-media` (автоматически создаётся сервисом `minio_init` с политикой публичного скачивания).
+
+### Связь БД и S3:
+1. В S3 хранятся бинарные файлы по пути-ключу: `equipments/<id>/main_<uuid>.jpg` или `equipments/<id>/gallery/<uuid>.jpg`.
+2. В PostgreSQL хранятся:
+   * `main_image_url` / `image_url` — прямой URL для отображения на фронтенде.
+   * `main_image_key` / `file_key` — S3 Object Key для операций удаления и обновления в бакете.

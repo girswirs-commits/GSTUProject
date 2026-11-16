@@ -11,3 +11,5 @@ databaseChangeLog:
       file: changelogs/05-constraints-and-indexes.sql
   - include:
       file: changelogs/06-create-equipment-requests-table.sql
+  - include:
+      file: changelogs/07-add-s3-media-tables.sql
