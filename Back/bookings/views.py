@@ -11,12 +11,14 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseBadRequest, HttpResponseForbidden
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
 from .models import Booking
 from .forms import BookingForm
 from equipment.models import Equipment
 
 
 @login_required
+@never_cache
 def booking_create(request):
     """
     Страница создания нового бронирования.
@@ -79,6 +81,7 @@ def booking_create(request):
 
 
 @login_required
+@never_cache
 def my_bookings(request):
     """
     Личный кабинет пользователя: список всех его бронирований (активных, завершенных, отмененных).
@@ -124,12 +127,16 @@ def booking_cancel(request, pk):
         messages.success(request, f'Бронирование #{pk} отменено.')
     else:
         messages.warning(request, 'Отменить можно только активную бронь.')
+    next_url = request.POST.get('next') or request.GET.get('next')
+    if next_url:
+        return redirect(next_url)
     if is_admin and (request.POST.get('from_admin') or request.GET.get('from_admin')):
         return redirect('bookings:admin_bookings')
     return redirect('bookings:my_bookings')
 
 
 @login_required
+@never_cache
 def admin_bookings(request):
     """
     Журнал бронирований для администратора лаборатории.
@@ -203,4 +210,7 @@ def booking_status_action(request, pk, action):
         messages.success(request, f'Статус бронирования #{pk} изменён.')
     else:
         messages.warning(request, 'Действие недоступно в текущем статусе бронирования.')
+    next_url = request.POST.get('next') or request.GET.get('next')
+    if next_url:
+        return redirect(next_url)
     return redirect('bookings:admin_bookings')

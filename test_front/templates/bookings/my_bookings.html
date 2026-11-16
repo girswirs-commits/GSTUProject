@@ -85,16 +85,40 @@
               </td>
               <td style="color: var(--text-muted); font-size: 0.85rem;">{{ b.created_at|date:"d.m.Y H:i" }}</td>
               <td>
-                {% if b.status == 'reserved' or b.status == 'active' %}
-                  <form method="post" action="{% url 'bookings:cancel' b.id %}" style="display:inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Вы действительно хотите отменить бронирование #{{ b.id }}?">
-                      Отменить
-                    </button>
-                  </form>
-                {% else %}
-                  <span style="color: var(--text-light); font-size: 0.85rem;">—</span>
-                {% endif %}
+                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                  {% if b.status == 'reserved' or b.status == 'active' %}
+                    {% if is_admin_user %}
+                      <form method="post" action="{% url 'bookings:action' b.id 'issue' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-success btn-sm" data-confirm="Выдать оборудование #{{ b.equipment.inventory_number }} пользователю {{ b.user.email }}?">
+                          Выдать на руки
+                        </button>
+                      </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'bookings:cancel' b.id %}" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button type="submit" class="btn btn-danger btn-sm" data-confirm="Вы действительно хотите отменить бронирование #{{ b.id }}?">
+                        Отменить
+                      </button>
+                    </form>
+                  {% elif b.status == 'issued' or b.status == 'overdue' %}
+                    {% if is_admin_user %}
+                      <form method="post" action="{% url 'bookings:action' b.id 'return' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-primary btn-sm" data-confirm="Подтвердить возврат оборудования в лабораторию?">
+                          {% if b.status == 'overdue' %}Принять возврат (просрочено){% else %}Принять возврат{% endif %}
+                        </button>
+                      </form>
+                    {% else %}
+                      <span style="color: var(--text-light); font-size: 0.85rem;">На руках</span>
+                    {% endif %}
+                  {% else %}
+                    <span style="color: var(--text-light); font-size: 0.85rem;">—</span>
+                  {% endif %}
+                </div>
               </td>
             </tr>
           {% endfor %}
@@ -105,11 +129,6 @@
 {% else %}
   <div class="card" style="text-align: center; padding: 3rem;">
     <p style="color: var(--text-muted); font-size: 1.05rem;">Записей о бронировании не найдено.</p>
-    {% if not is_user_blocked %}
-      <a href="{% url 'bookings:create' %}" class="btn btn-primary" style="margin-top: 1rem;">
-        Забронировать первое оборудование
-      </a>
-    {% endif %}
   </div>
 {% endif %}
 {% endblock %}

@@ -12,6 +12,7 @@ app_name = 'bookings'
 
 urlpatterns = [
     # Оформление новой брони
+    path('', views.my_bookings, name='index'),
     path('create/', views.booking_create, name='create'),
     # Мои бронирования (для обычного пользователя)
     path('my/', views.my_bookings, name='my_bookings'),

@@ -75,3 +75,48 @@ class BookingActionTests(TestCase):
         response = client.post(self.issue, HTTP_X_CSRFTOKEN=client.cookies['csrftoken'].value)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.status(), 'issued')
+
+    def test_my_bookings_admin_actions_and_numbering(self):
+        eq2 = Equipment.objects.create(
+            name='Плата 2',
+            inventory_number='actions-2',
+            category=self.booking.equipment.category
+        )
+        # Создаем бронь от имени администратора
+        b_admin = Booking.objects.create(
+            user=self.admin,
+            equipment=eq2,
+            start_date=timezone.localdate(),
+            end_date=timezone.localdate(),
+            status='reserved'
+        )
+        login(self.client, self.admin)
+        resp = self.client.get('/bookings/')
+        self.assertEqual(resp.status_code, 200)
+        # Проверяем, что отображается номер брони
+        self.assertContains(resp, f'<td>{b_admin.id}</td>')
+        # Проверяем, что для администратора доступны ОБА действия: "Выдать на руки" и "Отменить"
+        self.assertContains(resp, 'Выдать на руки')
+        self.assertContains(resp, 'Отменить')
+
+        # Выдаем прибор с возвратом на страницу /bookings/
+        resp_issue = self.client.post(
+            f'/bookings/{b_admin.id}/action/issue/',
+            {'next': '/bookings/'}
+        )
+        self.assertEqual(resp_issue.status_code, 302)
+        self.assertEqual(resp_issue.url, '/bookings/')
+        b_admin.refresh_from_db()
+        self.assertEqual(b_admin.status, 'issued')
+
+        # Проверяем, что после выдачи администратор видит действие "Принять возврат"
+        resp_after = self.client.get('/bookings/')
+        self.assertContains(resp_after, 'Принять возврат')
+
+    def test_my_bookings_student_only_sees_cancel(self):
+        login(self.client, self.owner)
+        resp = self.client.get('/bookings/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'<td>{self.booking.id}</td>')
+        self.assertContains(resp, 'Отменить')
+        self.assertNotContains(resp, 'Выдать на руки')
