@@ -1,0 +1,70 @@
+body { overflow-x: hidden; }
+
+#dino-container {
+  position: fixed;
+  top: 50%; 
+  left: -750px; 
+  width: 150px; 
+  z-index: 2147483647; 
+  pointer-events: none; 
+  transform: translateY(-50%); 
+  transition: none; 
+}
+
+#dino-container img {
+  width: 500%;
+  height: auto;
+  display: block;
+}
+
+/* КЛАСС 1: Динозавр добегает до окна бронирования */
+#dino-container.run-to-modal {
+  transition: transform 2s ease-in; 
+  transform: translateY(-50%) translateX(calc(40vw)); 
+}
+
+/* КЛАСС 2: Динозавр утаскивает окно бронирования */
+#dino-container.run-away {
+  transition: transform 3s linear; 
+  transform: translateY(-50%) translateX(150vw); 
+}
+
+/* Мгновенный сброс (нужен для JS-сцен) */
+#dino-container.reset-instant {
+  transition: none !important; 
+  transform: translateY(-50%) translateX(0) !important; 
+}
+
+/* Окно бронирования */
+#booking-modal {
+  z-index: 100; 
+}
+
+/* Утаскивание окна бронирования */
+#booking-modal.pushed-out {
+  transition: transform 4.5s linear !important; 
+  transform: translate(150vw, -50%) !important; 
+}
+
+/* Разворот динозавра (для второй сцены, управляется из JS) */
+#dino-container.face-left img {
+  transform: scaleX(-1);
+}
+
+
+/* Контейнер для финального динозавра */
+#final-dino-container {
+  position: fixed;
+  bottom: -800px; /* Изначально спрятан внизу */
+  right: 15%; /* Позиция справа */
+  width: 350px; /* Размер динозавра */
+  z-index: 999999; /* Поверх всего */
+  transition: bottom 1.5s ease-out; /* Плавный выезд */
+  pointer-events: none;
+  display: none; /* Скрыт по умолчанию */
+}
+
+/* Класс для выезда на экран */
+#final-dino-container.show-up {
+  bottom: -50px; /* Останавливается, когда вылезет по пояс */
+}
