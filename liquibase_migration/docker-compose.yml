@@ -33,8 +33,6 @@ services:
       - --url=jdbc:postgresql://postgres:5432/booking_db
       - --username=postgres
       - --password=postgres_password
-      - --default-schema-name=public
-      - --liquibase-schema-name=public
       - update
 
   # 3. Сервис S3-хранилища (MinIO от проверенного издателя Elestio на Docker Hub)
