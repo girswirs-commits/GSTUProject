@@ -69,7 +69,11 @@ class SessionFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/bookings/my/')
         self.assertNotIn(state, self.client.session['oidc_states'])
-        self.assertEqual(self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'}).status_code, 400)
+        replay_resp = self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'})
+        self.assertEqual(replay_resp.status_code, 400)
+        # Нажатие стрелочки "Назад" в браузере не должно разлогинивать авторизованного пользователя
+        self.assertIn('_auth_user_id', self.client.session)
+        self.assertIn('window.location.replace', replay_resp.content.decode())
 
     def test_callback_network_failure_closes_local_session(self):
         self.client.get('/oidc/authenticate/')

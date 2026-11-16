@@ -64,7 +64,9 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
 
     def store_tokens(self, access_token, id_token):
         super().store_tokens(access_token, id_token)
+        self.request.session['oidc_id_token'] = id_token
         self.request.session['oidc_verified_exp'] = self._verified_exp
+        self.request.session.modified = True
 
     def get_userinfo(self, access_token, id_token, payload):
         userinfo = super().get_userinfo(access_token, id_token, payload)

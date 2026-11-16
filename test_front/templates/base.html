@@ -9,36 +9,18 @@
   <script>
     // Защита от показа устаревшего кеша (bfcache) при переходе "Назад" после выхода
     window.addEventListener('pageshow', function (event) {
-      if (event.persisted || (window.performance && window.performance.getEntriesByType('navigation')[0]?.type === 'back_forward')) {
+      if (event.persisted) {
         window.location.reload();
       }
     });
 
-    // Обработка возврата после входа/регистрации: предотвращает дублирование каталога в истории
-    (function() {
-      var completedTarget = sessionStorage.getItem('auth_completed_target');
-      if (completedTarget) {
-        sessionStorage.removeItem('auth_completed_target');
-        if (window.location.pathname !== completedTarget && window.location.href !== completedTarget) {
-          window.location.replace(completedTarget);
-        } else {
-          window.location.reload();
-        }
+    // Очистка параметров авторизации (code/state) из URL,
+    // чтобы при навигации стрелочками браузер не возвращался на отработанные токены
+    if (window.history && window.history.replaceState) {
+      if (window.location.search.indexOf('code=') !== -1 || window.location.search.indexOf('state=') !== -1) {
+        window.history.replaceState(null, document.title, window.location.pathname);
       }
-    })();
-
-    // Фиксируем длину истории браузера перед переходом на авторизацию
-    document.addEventListener('click', function(e) {
-      var link = e.target.closest('a[href*="/oidc/authenticate/"], a[href*="/accounts/login/"]');
-      if (link) {
-        var href = link.getAttribute('href') || '';
-        if (href.indexOf('/accounts/login/') !== -1) {
-          sessionStorage.setItem('auth_start_len', String(window.history.length));
-        } else if (!sessionStorage.getItem('auth_start_len')) {
-          sessionStorage.setItem('auth_start_len', String(window.history.length));
-        }
-      }
-    });
+    }
   </script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -94,7 +76,7 @@
             <button type="submit" class="btn btn-secondary btn-sm">Выйти</button>
           </form>
         {% else %}
-          <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary btn-sm">Войти</a>
+          <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" onclick="window.location.replace(this.href); return false;" class="btn btn-primary btn-sm">Войти</a>
         {% endif %}
       </div>
     </div>

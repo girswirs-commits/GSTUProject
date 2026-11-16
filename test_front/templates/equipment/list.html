@@ -89,7 +89,7 @@
                   <a href="{% url 'bookings:create' %}?equipment={{ eq.id }}" class="btn btn-primary btn-sm">Забронировать</a>
                 {% endif %}
               {% else %}
-                <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm">Войти и забронировать</a>
+                <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" onclick="window.location.replace(this.href); return false;" class="btn btn-primary btn-sm">Войти и забронировать</a>
               {% endif %}
             {% endif %}
           </div>

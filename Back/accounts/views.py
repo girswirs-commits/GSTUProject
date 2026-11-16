@@ -46,7 +46,8 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
         return response
 
     def login_failure(self):
-        logout(self.request)
+        if not self.request.user.is_authenticated:
+            logout(self.request)
         messages.error(self.request, 'Вход не выполнен. Проверьте доступ и повторите вход.')
         return redirect('accounts:login')
 
@@ -63,11 +64,21 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
             return HttpResponse('Сервис входа временно недоступен. Повторите вход.', status=503)
         except SuspiciousOperation as exc:
             logger.warning('Некорректное состояние OIDC сессии или повторный вход: %s', exc)
-            logout(request)
-            return HttpResponse('Некорректное состояние сессии входа. Повторите вход.', status=400)
+            # Внимание: если пользователь нажал стрелочку "Назад" в браузере, сессия OIDC уже была использована.
+            # Мы НЕ вызываем logout(request), чтобы не разрушать сессию авторизованного пользователя!
+            # Возвращаем status=400 со скриптом автоматического возврата в приложение.
+            return HttpResponse(
+                '<!DOCTYPE html><html><head>'
+                '<meta http-equiv="refresh" content="0;url=/equipment/">'
+                '<script>window.location.replace("/equipment/");</script>'
+                '</head><body><p>Перенаправление в каталог...</p></body></html>',
+                status=400,
+                content_type='text/html; charset=utf-8',
+            )
         except Exception as exc:
             logger.exception('Непредвиденная ошибка при обработке OIDC callback: %s', exc)
-            logout(request)
+            if not request.user.is_authenticated:
+                logout(request)
             messages.error(request, 'Произошла ошибка при входе. Пожалуйста, повторите попытку.')
             return redirect('accounts:login')
 
@@ -99,14 +110,13 @@ def admin_login(request):
 def logout_view(request):
     id_token = request.session.get('oidc_id_token')
     logout(request)
+    params = {
+        'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
+        'client_id': settings.OIDC_RP_CLIENT_ID,
+    }
     if id_token:
-        params = {
-            'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
-            'client_id': settings.OIDC_RP_CLIENT_ID,
-            'id_token_hint': id_token,
-        }
-        return redirect(settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode(params))
-    return redirect('/')
+        params['id_token_hint'] = id_token
+    return redirect(settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode(params))
 
 
 @login_required

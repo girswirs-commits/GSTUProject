@@ -45,7 +45,7 @@
           </span>
         {% endif %}
       {% else %}
-        <a href="{% url 'accounts:login' %}" class="btn btn-primary">
+        <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" onclick="window.location.replace(this.href); return false;" class="btn btn-primary">
           Войти в систему для бронирования
         </a>
       {% endif %}
