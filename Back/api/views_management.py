@@ -7,13 +7,14 @@ API эндпоинты для лаборанта/администратора к
 """
 
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from .decorators import require_GET, require_POST
 from django.utils import timezone
-from django.db import transaction
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 
-from .decorators import api_admin_required, parse_json_request
+from .decorators import api_admin_required, parse_json_request, api_errors, text_field
+from django.core.exceptions import ValidationError
+from bookings.services import transition_booking, set_blocked
 from bookings.models import LoanJournal
 from equipment.models import Equipment
 
@@ -80,134 +81,46 @@ def admin_list_loans(request):
 
 @require_POST
 @api_admin_required
+@api_errors
 def admin_issue_loan(request, pk):
-    """
-    Отметка о выдаче прибора на руки (статус 'issued').
-    """
-    payload, _ = parse_json_request(request)
-    condition_on_issue = payload.get('condition_on_issue', 'ok') if payload else 'ok'
-
-    with transaction.atomic():
-        try:
-            loan = LoanJournal.objects.select_for_update().get(pk=pk)
-        except LoanJournal.DoesNotExist:
-            return JsonResponse({'error': 'Not Found', 'detail': f'Бронь #{pk} не найдена'}, status=404)
-
-        if loan.status != 'reserved':
-            return JsonResponse({
-                'error': 'Bad Request',
-                'detail': f'Выдать можно только ожидающую бронь (текущий статус: {loan.get_status_display()})'
-            }, status=400)
-
-        now = timezone.now()
-        loan.status = 'issued'
-        loan.actual_issued_at = now
-        loan.condition_on_issue = condition_on_issue
-        loan.save(update_fields=['status', 'actual_issued_at', 'condition_on_issue'])
-
-        # Если это штучный прибор — переводим статус оборудования в 'issued'
-        if loan.equipment:
-            loan.equipment.status = 'issued'
-            loan.equipment.save(update_fields=['status'])
-
-    return JsonResponse({
-        'status': 'success',
-        'detail': f'Оборудование по брони #{pk} успешно выдано на руки',
-        'booking_id': pk,
-        'booking_status': 'issued',
-        'actual_issued_at': now.isoformat()
-    })
+    payload, error = parse_json_request(request)
+    if error is not None:
+        return error
+    condition = text_field(payload, 'condition_on_issue') or 'ok'
+    loan = transition_booking(pk, actor=request.user, action='issue', condition=condition)
+    return JsonResponse({'status': 'success', 'detail': f'Оборудование по брони #{pk} выдано на руки',
+                         'booking_id': pk, 'booking_status': loan.status,
+                         'actual_issued_at': loan.actual_issued_at.isoformat()})
 
 
 @require_POST
 @api_admin_required
+@api_errors
 def admin_return_loan(request, pk):
-    """
-    Приём возврата оборудования от студента (статус 'returned').
-    Принимает condition_on_return ('ok', 'damaged_case', 'broken', 'lost').
-    """
-    payload, _ = parse_json_request(request)
-    condition_on_return = payload.get('condition_on_return', 'ok') if payload else 'ok'
-
-    with transaction.atomic():
-        try:
-            loan = LoanJournal.objects.select_for_update().get(pk=pk)
-        except LoanJournal.DoesNotExist:
-            return JsonResponse({'error': 'Not Found', 'detail': f'Бронь #{pk} не найдена'}, status=404)
-
-        if loan.status not in ['issued', 'overdue']:
-            return JsonResponse({
-                'error': 'Bad Request',
-                'detail': f'Принять возврат можно только для выданных или просроченных приборов (текущий статус: {loan.get_status_display()})'
-            }, status=400)
-
-        now = timezone.now()
-        loan.status = 'returned'
-        loan.returned_at = now
-        loan.condition_on_return = condition_on_return
-        loan.save(update_fields=['status', 'returned_at', 'condition_on_return'])
-
-        # Если это штучный прибор
-        if loan.equipment:
-            eq = loan.equipment
-            eq.condition = condition_on_return
-            if condition_on_return in ['damaged_case', 'broken']:
-                eq.status = 'repair'
-            elif condition_on_return == 'lost':
-                eq.status = 'blacklist'
-            else:
-                eq.status = 'available'
-            eq.save(update_fields=['status', 'condition'])
-
-        # Если это партия методичек — возвращаем количество
-        if loan.inventory_batch:
-            loan.inventory_batch.available_quantity += loan.quantity
-            loan.inventory_batch.save(update_fields=['available_quantity'])
-
-    return JsonResponse({
-        'status': 'success',
-        'detail': f'Возврат по брони #{pk} успешно принят',
-        'booking_id': pk,
-        'booking_status': 'returned',
-        'returned_at': now.isoformat(),
-        'condition_on_return': condition_on_return
-    })
+    payload, error = parse_json_request(request)
+    if error is not None:
+        return error
+    condition = text_field(payload, 'condition_on_return') or 'ok'
+    loan = transition_booking(pk, actor=request.user, action='return', condition=condition)
+    return JsonResponse({'status': 'success', 'detail': f'Возврат по брони #{pk} принят',
+                         'booking_id': pk, 'booking_status': loan.status,
+                         'returned_at': loan.returned_at.isoformat(), 'condition_on_return': condition})
 
 
 @require_POST
 @api_admin_required
+@api_errors
 def admin_block_user(request, user_id):
-    """
-    Блокировка или разблокировка пользователя лаборантом.
-    Body:
-    - is_blocked (bool, default true)
-    - blocked_reason (str)
-    """
-    payload, err_resp = parse_json_request(request)
-    if err_resp:
-        return err_resp
-
-    try:
-        user = User.objects.get(pk=user_id)
-    except User.DoesNotExist:
-        return JsonResponse({'error': 'Not Found', 'detail': f'Пользователь {user_id} не найден'}, status=404)
-
-    is_blocked = bool(payload.get('is_blocked', True))
-    blocked_reason = payload.get('blocked_reason')
-
-    user.is_blocked = is_blocked
-    user.blocked_reason = blocked_reason if is_blocked else None
-    user.blocked_at = timezone.now() if is_blocked else None
-    user.save(update_fields=['is_blocked', 'blocked_reason', 'blocked_at'])
-
-    action_label = "заблокирован" if is_blocked else "разблокирован"
-    return JsonResponse({
-        'status': 'success',
-        'detail': f'Пользователь {user.email} успешно {action_label}',
-        'user_id': str(user.id),
-        'is_blocked': user.is_blocked,
-        'blocked_reason': user.blocked_reason
-    })
+    payload, error = parse_json_request(request)
+    if error is not None:
+        return error
+    blocked = payload.get('is_blocked', True)
+    if not isinstance(blocked, bool):
+        raise ValidationError('is_blocked должен быть boolean.')
+    user = set_blocked(user_id, actor=request.user, is_blocked=blocked, reason=text_field(payload, 'blocked_reason'))
+    return JsonResponse({'status': 'success', 'detail': 'Блокировка пользователя обновлена',
+                         'user_id': str(user.pk), 'is_blocked': user.is_blocked,
+                         'blocked_reason': user.blocked_reason})
 
 
 @require_GET
@@ -242,3 +155,69 @@ def admin_list_users(request):
         for u in qs
     ]
     return JsonResponse(data, safe=False)
+
+
+@require_GET
+@api_admin_required
+@api_errors
+def admin_events(request):
+    from bookings.models import AuditEvent
+    events = AuditEvent.objects.select_related('actor').order_by('-id')
+    if request.GET.get('action'):
+        events = events.filter(action=request.GET['action'])
+    if request.GET.get('loan_id'):
+        value = request.GET['loan_id']
+        if not value.isdecimal() or int(value) > 2147483647:
+            raise ValidationError('Некорректный loan_id.')
+        events = events.filter(loan_id=int(value))
+    if request.GET.get('search'):
+        value = request.GET['search']
+        events = events.filter(Q(actor__email__icontains=value) | Q(action__icontains=value) | Q(target_user__email__icontains=value))
+    return JsonResponse([{'id': e.pk, 'action': e.action,
+                          'actor': {'id': str(e.actor_id), 'email': e.actor.email} if e.actor_id else None,
+                          'loan_id': e.loan_id, 'target_user_id': str(e.target_user_id) if e.target_user_id else None,
+                          'request_id': e.request_id, 'previous_status': e.previous_status, 'new_status': e.new_status,
+                          'created_at': e.created_at.isoformat(), 'details': e.details} for e in events], safe=False)
+
+
+@require_GET
+@api_admin_required
+def admin_stats(request):
+    from datetime import datetime, time
+    from django.db.models import Count
+    today = timezone.localdate()
+    start = timezone.make_aware(datetime.combine(today.replace(day=1), time.min))
+    loans = LoanJournal.objects.all()
+    top = loans.filter(created_at__gte=start, equipment_id__isnull=False).exclude(status='cancelled').values('equipment_id', 'equipment__name').annotate(count=Count('id')).order_by('-count', 'equipment_id')[:10]
+    groups = loans.values('user__group_name').annotate(total_bookings=Count('id')).order_by('user__group_name')
+    return JsonResponse({'counters': {'total_bookings': loans.count(),
+                                     'active_bookings': loans.filter(status__in=['reserved', 'issued', 'overdue']).count(),
+                                     'overdue_bookings': loans.filter(Q(status='overdue') | Q(status='issued', due_time__lt=timezone.now())).count(),
+                                     'total_equipment': Equipment.objects.count()},
+                         'top_equipment': [{'equipment_id': x['equipment_id'], 'name': x['equipment__name'], 'count': x['count']} for x in top],
+                         'groups': [{'group_name': x['user__group_name'], 'total_bookings': x['total_bookings']} for x in groups],
+                         'periods': {'counters': 'all_time', 'groups': 'all_time', 'top_equipment': 'current_month'},
+                         'top_period_start': start.isoformat()})
+
+
+@require_POST
+@api_admin_required
+@api_errors
+def admin_import_users(request):
+    from csv_import.services import import_users_from_csv
+    uploaded = request.FILES.get('csv_file')
+    if uploaded is None:
+        raise ValidationError('Прикрепите csv_file.')
+    report = import_users_from_csv(uploaded)
+    return JsonResponse(report, status=200 if report['success'] else 400)
+
+
+@require_GET
+@api_admin_required
+def admin_sync_jobs(request):
+    from keycloak_sync.models import SyncJob
+    jobs = SyncJob.objects.select_related('user').order_by('-updated_at')[:100]
+    return JsonResponse([{'id': j.pk, 'user': {'id': str(j.user_id), 'email': j.user.email},
+                          'state': j.state, 'attempts': j.attempts, 'last_error': j.last_error,
+                          'next_retry': j.next_retry.isoformat() if j.next_retry else None,
+                          'updated_at': j.updated_at.isoformat()} for j in jobs], safe=False)

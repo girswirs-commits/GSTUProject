@@ -3,15 +3,16 @@ API эндпоинты для заявок на ремонт и закупку �
 """
 
 from django.http import JsonResponse
-from django.views.decorators.http import require_http_methods, require_POST
-from django.utils import timezone
+from .decorators import require_http_methods, require_POST
 
-from .decorators import api_login_required, api_admin_required, parse_json_request
-from equipment.models import EquipmentRequest, Equipment
+from .decorators import api_login_required, api_admin_required, parse_json_request, api_errors, text_field, positive_integer
+from equipment.services import create_request, resolve_request
+from equipment.models import EquipmentRequest
 
 
 @require_http_methods(['GET', 'POST'])
 @api_login_required
+@api_errors
 def requests_collection(request):
     """
     GET: Список заявок (студент видит свои, администратор - все).
@@ -61,53 +62,12 @@ def requests_collection(request):
     if err_resp:
         return err_resp
 
-    req_type = payload.get('request_type')
     equipment_id = payload.get('equipment_id')
-    requested_item_name = payload.get('requested_item_name')
-    description = payload.get('description', '').strip()
-
-    if req_type not in ['repair', 'new']:
-        return JsonResponse({
-            'error': 'Bad Request',
-            'detail': 'Тип заявки (request_type) должен быть "repair" или "new"'
-        }, status=400)
-
-    if not description:
-        return JsonResponse({
-            'error': 'Bad Request',
-            'detail': 'Поле description обязательно для заполнения'
-        }, status=400)
-
-    equipment = None
-    if req_type == 'repair':
-        if not equipment_id:
-            return JsonResponse({
-                'error': 'Bad Request',
-                'detail': 'Для заявки на ремонт необходимо указать equipment_id'
-            }, status=400)
-        try:
-            equipment = Equipment.objects.get(pk=equipment_id)
-        except Equipment.DoesNotExist:
-            return JsonResponse({'error': 'Not Found', 'detail': 'Выбранное оборудование не найдено'}, status=404)
-        requested_item_name = None
-
-    elif req_type == 'new':
-        if not requested_item_name or not requested_item_name.strip():
-            return JsonResponse({
-                'error': 'Bad Request',
-                'detail': 'Для закупки нового оборудования необходимо указать requested_item_name'
-            }, status=400)
-        requested_item_name = requested_item_name.strip()
-        equipment = None
-
-    req = EquipmentRequest.objects.create(
-        request_type=req_type,
-        equipment=equipment,
-        requested_item_name=requested_item_name,
-        user=user,
-        description=description,
-        status='pending'
-    )
+    if equipment_id is not None:
+        positive_integer(equipment_id, 'equipment_id')
+    req = create_request(actor=user, request_type=payload.get('request_type'), equipment_id=equipment_id,
+                         requested_item_name=text_field(payload, 'requested_item_name', max_length=255),
+                         description=text_field(payload, 'description', required=True))
 
     return JsonResponse({
         'status': 'success',
@@ -124,6 +84,7 @@ def requests_collection(request):
 
 @require_POST
 @api_admin_required
+@api_errors
 def admin_resolve_request(request, pk):
     """
     Рассмотрение заявки администратором (смена статуса и добавление комментария).
@@ -132,28 +93,8 @@ def admin_resolve_request(request, pk):
     if err_resp:
         return err_resp
 
-    try:
-        req = EquipmentRequest.objects.get(pk=pk)
-    except EquipmentRequest.DoesNotExist:
-        return JsonResponse({'error': 'Not Found', 'detail': f'Заявка #{pk} не найдена'}, status=404)
-
-    new_status = payload.get('status')
-    valid_statuses = ['approved', 'in_progress', 'completed', 'failed', 'rejected']
-    if new_status not in valid_statuses:
-        return JsonResponse({
-            'error': 'Bad Request',
-            'detail': f'Недопустимый статус. Возможные варианты: {", ".join(valid_statuses)}'
-        }, status=400)
-
-    admin_comment = payload.get('admin_comment')
-
-    req.status = new_status
-    if admin_comment is not None:
-        req.admin_comment = admin_comment
-    req.resolved_by = request.user
-    req.resolved_at = timezone.now()
-    req.save(update_fields=['status', 'admin_comment', 'resolved_by', 'resolved_at'])
-    req.sync_equipment_status()
+    req = resolve_request(pk, actor=request.user, status=text_field(payload, 'status', required=True, max_length=20),
+                          comment=text_field(payload, 'admin_comment') if 'admin_comment' in payload else None)
 
     return JsonResponse({
         'status': 'success',

@@ -41,7 +41,8 @@ def import_users_from_csv(csv_file):
                 if created:
                     user = User.objects.create_user(email=row['email'], username=f'csv_{uuid4()}')
                 profile = user.profile
-                changed = created or (profile.group_name or '') != (row.get('group_name') or '')
+                changed = (created or (profile.group_name or '') != (row.get('group_name') or '')
+                           or user.first_name != row['first_name'] or user.last_name != row['last_name'])
                 user.first_name, user.last_name = row['first_name'], row['last_name']
                 if user.has_usable_password():
                     user.set_unusable_password()

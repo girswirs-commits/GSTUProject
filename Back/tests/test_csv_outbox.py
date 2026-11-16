@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from django.db import connections, transaction
-from django.test import TransactionTestCase
+from .schema import SchemaTransactionTestCase
 from copy import deepcopy
 from io import BytesIO, StringIO
 from uuid import uuid4
@@ -84,6 +84,27 @@ class CSVOutboxTests(TestCase):
         self.assertEqual(SyncJob.objects.count(), 1)
         self.assertFalse(get_user_model().objects.get().has_usable_password())
         self.assertEqual(SyncJob.objects.get().state, 'pending')
+
+    def test_names_survive_reload_and_name_change_requeues_sync(self):
+        self.upload()
+        process_batch()
+        user = get_user_model().objects.get()
+        self.assertEqual((user.first_name, user.last_name), ('Ivan', 'Ivanov'))
+        self.assertEqual(self.kc.users[str(user.keycloak_id)]['firstName'], 'Ivan')
+        report = import_users_from_csv(BytesIO(self.data.replace(b'Ivan,Ivanov', b'Petr,Petrov')))
+        self.assertEqual(report['queued'], 1)
+        process_batch()
+        self.assertEqual(self.kc.users[str(user.keycloak_id)]['firstName'], 'Petr')
+
+    def test_admin_json_csv_import_and_sync_status(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .session import login
+        admin = get_user_model().objects.create_user(email='admin@example.test', role='admin')
+        login(self.client, admin)
+        response = self.client.post('/api/manage/users/import/', {'csv_file': SimpleUploadedFile('users.csv', self.data)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['queued'], 1)
+        self.assertEqual(self.client.get('/api/manage/users/sync-jobs/').json()[0]['state'], 'pending')
 
     def test_database_error_rolls_back_users_and_job_together(self):
         from django.db import IntegrityError
@@ -183,7 +204,7 @@ class CSVOutboxTests(TestCase):
 
 
 
-class WorkerLockTests(TransactionTestCase):
+class WorkerLockTests(SchemaTransactionTestCase):
     def test_worker_skips_user_locked_by_import(self):
         user = get_user_model().objects.create_user(email='locked@example.test')
         SyncJob.objects.create(user=user)

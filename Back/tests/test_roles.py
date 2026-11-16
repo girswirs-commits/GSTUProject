@@ -55,6 +55,5 @@ class RoleTests(TestCase):
     def test_user_cannot_upload_csv(self):
         self.sync(['user'])
         login(self.client, self.user)
-        response = self.client.post('/csv-import/upload/', {})
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, '/equipment/')
+        response = self.client.post('/api/manage/users/import/', {})
+        self.assertEqual(response.status_code, 403)

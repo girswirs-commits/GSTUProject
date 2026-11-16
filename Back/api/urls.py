@@ -8,6 +8,10 @@ from . import views_auth, views_catalog, views_bookings, views_management, views
 app_name = 'api'
 
 urlpatterns = [
+    path('manage/events/', views_management.admin_events, name='manage_events'),
+    path('manage/stats/', views_management.admin_stats, name='manage_stats'),
+    path('manage/users/import/', views_management.admin_import_users, name='manage_users_import'),
+    path('manage/users/sync-jobs/', views_management.admin_sync_jobs, name='manage_users_sync_jobs'),
     # Аутентификация и текущий пользователь
     path('auth/csrf/', views_auth.get_csrf_token, name='csrf'),
     path('auth/me/', views_auth.get_current_user, name='me'),

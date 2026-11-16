@@ -16,18 +16,16 @@ class ApplicationSmokeTests(TestCase):
         self.user = get_user_model().objects.create_user(email="smoke@example.test")
 
     def test_public_pages_and_login_redirects(self):
-        for path in ("/equipment/", f"/equipment/{self.equipment.pk}/", "/accounts/login/"):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 200)
-        for path in ("/accounts/profile/", "/bookings/my/", "/csv-import/upload/", "/admin/"):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 302)
+        for path in ('/api/equipment/', f'/api/equipment/{self.equipment.pk}/', '/api/batches/'):
+            self.assertEqual(self.client.get(path).status_code, 200)
+        self.assertEqual(self.client.get('/accounts/login/').status_code, 302)
+        for path in ('/api/auth/me/', '/api/bookings/', '/api/manage/users/'):
+            self.assertEqual(self.client.get(path).status_code, 401)
 
     def test_session_pages_and_postgres_booking_constraint(self):
         login(self.client, self.user)
-        for path in ("/accounts/profile/", "/bookings/my/", "/bookings/create/"):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 200)
+        for path in ('/api/auth/me/', '/api/bookings/'):
+            self.assertEqual(self.client.get(path).status_code, 200)
         today = timezone.localdate()
         booking = Booking.objects.create(
             user=self.user, equipment=self.equipment, start_date=today, end_date=today,
