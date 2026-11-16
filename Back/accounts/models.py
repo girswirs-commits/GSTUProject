@@ -53,6 +53,8 @@ class User(models.Model):
         editable=False,
         verbose_name='UUID пользователя'
     )
+    first_name = models.CharField(max_length=150, blank=True, default='')
+    last_name = models.CharField(max_length=150, blank=True, default='')
     email = models.EmailField(
         max_length=255,
         unique=True,
@@ -135,22 +137,6 @@ class User(models.Model):
     def password(self, value):
         pass
 
-    @property
-    def first_name(self):
-        return getattr(self, '_first_name', '')
-
-    @first_name.setter
-    def first_name(self, value):
-        self._first_name = value
-
-    @property
-    def last_name(self):
-        return getattr(self, '_last_name', '')
-
-    @last_name.setter
-    def last_name(self, value):
-        self._last_name = value
-
     def get_full_name(self):
         full = f"{self.first_name} {self.last_name}".strip()
         return full if full else self.email
@@ -198,7 +184,7 @@ class User(models.Model):
         return (self.email,)
 
     def has_perm(self, perm, obj=None):
-        if self.role != 'admin':
+        if self.role != 'admin' or self.is_blocked:
             return False
         # Права на каталог, заявки и профили. Управление Django users/groups не передаётся.
         if perm in ('accounts.change_user', 'auth.change_group', 'auth.add_group', 'auth.delete_group'):
@@ -209,7 +195,7 @@ class User(models.Model):
         return all(self.has_perm(perm, obj) for perm in perm_list)
 
     def has_module_perms(self, app_label):
-        if self.role != 'admin':
+        if self.role != 'admin' or self.is_blocked:
             return False
         if app_label in ('auth',):
             return False

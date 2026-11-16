@@ -59,6 +59,7 @@ class BindIdentityTests(TestCase):
         user.refresh_from_db()
         self.assertEqual(user.profile.keycloak_id, self.subject)
         self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.role, 'user')
         self.assertEqual(get_user_model().objects.get(email='bound@example.test').pk, user.pk)
         self.bind(apply=True)
         self.assertEqual(get_user_model().objects.count(), 1)

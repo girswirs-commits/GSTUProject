@@ -64,7 +64,7 @@ class Command(BaseCommand):
                     )
                 else:
                     user.keycloak_id = str(subject)
-                    user.role = 'admin'
+                    user.role = application_role(role_names)
                     user.save(update_fields=['keycloak_id', 'role'])
 
                 self.stdout.write(self.style.SUCCESS(f'Пользователь {email} успешно привязан с UUID {subject}.'))

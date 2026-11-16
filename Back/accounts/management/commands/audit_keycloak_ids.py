@@ -12,7 +12,7 @@ class Command(BaseCommand):
         seen, errors, empty, total = {}, [], 0, 0
         # Raw SQL работает и до миграции CharField -> UUIDField.
         with connection.cursor() as cursor:
-            cursor.execute('SELECT id, keycloak_id FROM accounts_userprofile ORDER BY id')
+            cursor.execute('SELECT id, keycloak_id FROM app.users ORDER BY id')
             for pk, raw in cursor:
                 total += 1
                 if raw is None or not str(raw).strip():

@@ -110,11 +110,6 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         if qs.exists():
             return qs
 
-        # 2. Если по keycloak_id не найден, проверяем email среди пользователей без UUID
-        email = claims.get('email', '').strip().lower()
-        if email:
-            return self.UserModel.objects.filter(email__iexact=email, keycloak_id__isnull=True)
-
         return self.UserModel.objects.none()
 
     def _extract_roles(self, claims):
@@ -139,12 +134,12 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
                 if isinstance(client_roles, list):
                     roles.extend(client_roles)
 
-        return set(roles)
+        return {role for role in roles if isinstance(role, str)}
 
     @transaction.atomic
     def _sync_user_data(self, user, claims):
         subject = str(UUID(claims['sub']))
-        if user.keycloak_id and user.keycloak_id != subject:
+        if str(user.keycloak_id) != subject:
             raise SuspiciousOperation('UUID не совпадает с привязкой пользователя.')
 
         email = claims.get('email', '').strip().lower()
@@ -159,6 +154,9 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             user.keycloak_id = subject
             user.save(update_fields=['keycloak_id'])
 
+        user.first_name = claims.get('given_name', '')
+        user.last_name = claims.get('family_name', '')
+        user.save(update_fields=['first_name', 'last_name'])
         roles = self._extract_roles(claims)
         role = application_role(roles)
         apply_role(user, role)
@@ -186,7 +184,7 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
             email=email,
             keycloak_id=subject,
             role=role,
-            group_name=group_name
+            group_name=group_name, first_name=claims.get('given_name', ''), last_name=claims.get('family_name', '')
         )
         logger.info(f"Создан новый пользователь из Keycloak: {user.email} [{user.role}]")
         return user

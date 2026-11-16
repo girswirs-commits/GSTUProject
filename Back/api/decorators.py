@@ -6,6 +6,8 @@
 import json
 from functools import wraps
 from django.http import JsonResponse
+from django.core.exceptions import ValidationError, PermissionDenied, ObjectDoesNotExist
+from django.db import IntegrityError
 
 
 def api_login_required(view_func):
@@ -39,7 +41,7 @@ def api_admin_required(view_func):
                 'detail': 'Требуется авторизация в системе',
                 'login_url': '/accounts/login/'
             }, status=401)
-        if getattr(request.user, 'role', '') != 'admin' and not request.user.is_staff:
+        if getattr(request.user, 'role', '') != 'admin' or request.user.is_blocked:
             return JsonResponse({
                 'error': 'Forbidden',
                 'detail': 'Доступ разрешён только администраторам кафедры'
@@ -49,16 +51,62 @@ def api_admin_required(view_func):
 
 
 def parse_json_request(request):
-    """
-    Безопасный парсинг JSON тела запроса.
-    """
-    if request.body:
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.body else {}
+        if not isinstance(payload, dict):
+            raise ValueError
+        return payload, None
+    except (ValueError, UnicodeDecodeError):
+        return None, JsonResponse({'error': 'Bad Request', 'detail': 'Ожидается JSON-объект'}, status=400)
+
+
+def positive_integer(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > 2147483647:
+        raise ValidationError(f'{name}: требуется положительное целое число.')
+    return value
+
+
+def text_field(payload, name, required=False, max_length=10000):
+    value = payload.get(name, '')
+    if value is None and not required:
+        return ''
+    if not isinstance(value, str) or len(value) > max_length or (required and not value.strip()):
+        raise ValidationError(f'{name}: требуется непустая строка длиной до {max_length} символов.')
+    return value.strip()
+
+
+def api_errors(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
         try:
-            return json.loads(request.body.decode('utf-8')), None
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return None, JsonResponse({
-                'error': 'Bad Request',
-                'detail': 'Некорректный JSON в теле запроса'
-            }, status=400)
-    # Если данные пришли через стандартный form-urlencoded
-    return request.POST.dict(), None
+            return view(*args, **kwargs)
+        except ValidationError as exc:
+            return JsonResponse({'error': 'Bad Request', 'detail': ' '.join(exc.messages)}, status=400)
+        except PermissionDenied as exc:
+            return JsonResponse({'error': 'Forbidden', 'detail': str(exc)}, status=403)
+        except ObjectDoesNotExist:
+            return JsonResponse({'error': 'Not Found', 'detail': 'Запись не найдена'}, status=404)
+        except IntegrityError:
+            return JsonResponse({'error': 'Conflict', 'detail': 'Операция конфликтует с текущим состоянием данных.'}, status=409)
+    return wrapped
+
+
+def csrf_failure(request, reason=''):
+    return JsonResponse({'error': 'Forbidden', 'detail': 'Проверка CSRF не пройдена. Обновите страницу.'}, status=403)
+
+
+def require_http_methods(methods):
+    def decorator(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if request.method not in methods:
+                response = JsonResponse({'error': 'Method Not Allowed', 'detail': 'Метод не поддерживается.'}, status=405)
+                response['Allow'] = ', '.join(methods)
+                return response
+            return view(request, *args, **kwargs)
+        return wrapped
+    return decorator
+
+
+require_GET = require_http_methods(['GET'])
+require_POST = require_http_methods(['POST'])

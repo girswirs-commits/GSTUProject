@@ -6,7 +6,7 @@
 import time
 
 from django.contrib.auth import BACKEND_SESSION_KEY
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
 from django.utils.cache import add_never_cache_headers
 from mozilla_django_oidc.middleware import SessionRefresh
 
@@ -35,6 +35,11 @@ class DisableClientSideCacheMiddleware:
 class OIDCSessionRefresh(SessionRefresh):
     def process_request(self, request):
         expiration = request.session.get('oidc_id_token_expiration', 0)
+        if (request.path.startswith('/api/') and request.user.is_authenticated
+                and request.session.get(BACKEND_SESSION_KEY) == 'accounts.backends.KeycloakOIDCAuthenticationBackend'
+                and expiration <= time.time()):
+            return JsonResponse({'error': 'Unauthorized', 'detail': 'Срок подтверждения входа истёк.',
+                                 'login_url': '/accounts/login/?refresh=1'}, status=401)
         if (
             request.user.is_authenticated
             and request.session.get(BACKEND_SESSION_KEY) == 'accounts.backends.KeycloakOIDCAuthenticationBackend'

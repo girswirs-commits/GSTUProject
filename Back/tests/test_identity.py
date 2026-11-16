@@ -55,3 +55,13 @@ class IdentityTests(TestCase):
         for value in ('', None, 'invalid'):
             with self.subTest(sub=value), self.assertRaises(SuspiciousOperation):
                 self.backend.filter_users_by_claims(self.claims(sub=value))
+
+    def test_unbound_email_is_not_adopted_by_oidc(self):
+        user = get_user_model().objects.create_user(email='unbound@example.test')
+        claims = self.claims(sub=str(uuid4()), email=user.email)
+        self.assertFalse(self.backend.filter_users_by_claims(claims).exists())
+        with self.assertRaises(SuspiciousOperation):
+            self.backend.update_user(user, claims)
+        self.assertIsNone(self.backend.create_user(claims))
+        user.refresh_from_db()
+        self.assertIsNone(user.keycloak_id)

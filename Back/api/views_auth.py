@@ -5,7 +5,7 @@ API эндпоинты аутентификации и профиля польз
 from django.http import JsonResponse
 from django.contrib.auth import logout
 from django.middleware.csrf import get_token
-from django.views.decorators.http import require_GET, require_POST
+from .decorators import require_GET, require_POST
 from .decorators import api_login_required
 
 
@@ -28,6 +28,8 @@ def get_current_user(request):
     return JsonResponse({
         'id': str(user.id),
         'email': user.email,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
         'keycloak_id': user.keycloak_id,
         'role': user.role,
         'is_admin': user.role == 'admin',
@@ -45,8 +47,16 @@ def api_logout(request):
     """
     Завершение сессии пользователя в системе (очистка sessionid).
     """
+    from urllib.parse import urlencode
+    from django.conf import settings
+    id_token = request.session.get('oidc_id_token')
+    logout_url = settings.OIDC_OP_LOGOUT_ENDPOINT + '?' + urlencode({
+        'id_token_hint': id_token, 'client_id': settings.OIDC_RP_CLIENT_ID,
+        'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
+    }) if id_token else '/'
     logout(request)
     return JsonResponse({
         'status': 'ok',
+        'logout_url': logout_url,
         'detail': 'Сессия успешно завершена'
     })

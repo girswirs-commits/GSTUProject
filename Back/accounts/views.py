@@ -18,7 +18,7 @@ from requests.exceptions import RequestException
 logger = logging.getLogger(__name__)
 
 
-def safe_next(request, value, default='/equipment/'):
+def safe_next(request, value, default='/'):
     if not isinstance(value, str) or not url_has_allowed_host_and_scheme(
         value, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
     ):
@@ -69,8 +69,8 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
             # Возвращаем status=400 со скриптом автоматического возврата в приложение.
             return HttpResponse(
                 '<!DOCTYPE html><html><head>'
-                '<meta http-equiv="refresh" content="0;url=/equipment/">'
-                '<script>window.location.replace("/equipment/");</script>'
+                '<meta http-equiv="refresh" content="0;url=/">'
+                '<script>window.location.replace("/");</script>'
                 '</head><body><p>Перенаправление в каталог...</p></body></html>',
                 status=400,
                 content_type='text/html; charset=utf-8',
@@ -93,9 +93,13 @@ class CustomOIDCAuthenticateView(OIDCAuthenticationRequestView):
 @require_GET
 def login_view(request):
     next_url = safe_next(request, request.GET.get('next'))
+    if request.GET.get('refresh') == '1':
+        import time
+        if request.session.get('oidc_id_token_expiration', 0) <= time.time():
+            logout(request)
     if request.user.is_authenticated:
         return redirect(next_url)
-    return render(request, 'accounts/login.html', {'next_url': next_url})
+    return redirect(reverse('oidc_authentication_init') + '?' + urlencode({'next': next_url}))
 
 
 @require_GET
@@ -121,20 +125,4 @@ def logout_view(request):
 
 @login_required
 def profile_view(request):
-    """
-    Личный кабинет пользователя.
-    Здесь студент или сотрудник видит свои данные (ФИО, email, группу),
-    статус аккаунта (активен или заблокирован за просрочку),
-    а также всю историю своих бронирований.
-    """
-    profile = getattr(request.user, 'profile', None)
-
-    # Достаем все бронирования этого пользователя вместе с названиями оборудования
-    bookings = request.user.loans.select_related(
-        'equipment', 'equipment__category'
-    ).order_by('-start_time')
-
-    return render(request, 'accounts/profile.html', {
-        'profile': profile,
-        'bookings': bookings,
-    })
+    return redirect('/profile.html')
