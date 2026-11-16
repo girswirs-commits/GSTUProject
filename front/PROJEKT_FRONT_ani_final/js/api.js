@@ -35,7 +35,7 @@ export async function api(path, {method = 'GET', body, signal} = {}) {
     throw new ApiError('Нет соединения с сервером. Проверьте подключение и повторите действие.', 0);
   }
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status, response.status === 401 ? data?.login_url : undefined);
+  if (!response.ok) { const error = new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status, response.status === 401 ? data?.login_url : undefined); error.serverMessage = Boolean(data?.detail || data?.error || data?.errors); throw error; }
   if (data === null) throw new ApiError('Сервер вернул неожиданный ответ. Повторите позже.', response.status);
   return data;
 }

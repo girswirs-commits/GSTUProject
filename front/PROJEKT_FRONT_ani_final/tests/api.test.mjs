@@ -28,7 +28,7 @@ test('multipart сохраняет boundary браузера и добавляе
 });
 test('ошибки сервера, истёкшая сессия и HTML не становятся успешным результатом', async () => {
   globalThis.fetch = async () => Response.json({detail:'Требуется вход',login_url:'/accounts/login/?refresh=1'}, {status:401});
-  await assert.rejects(api('/api/auth/me/'), e => e instanceof ApiError && e.status === 401 && e.message === 'Требуется вход' && e.loginUrl === '/accounts/login/?refresh=1');
+  await assert.rejects(api('/api/auth/me/'), e => e instanceof ApiError && e.status === 401 && e.message === 'Требуется вход' && e.loginUrl === '/accounts/login/?refresh=1' && e.serverMessage === true);
   globalThis.fetch = async () => new Response('<html>Bad gateway</html>', {status:502});
   await assert.rejects(api('/api/equipment/'), e => e.status === 502);
   globalThis.fetch = async () => new Response('<html>Login page</html>');

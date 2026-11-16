@@ -1,3 +1,4 @@
+import {setText} from './i18n.js';
 import {api, query} from './api.js';
 import {$, session, profile, message, showError, loanCard, action} from './ui.js';
 import {requestDialog, renderRequests} from './requests.js';
@@ -13,7 +14,7 @@ async function bookings() {
     for (const item of items) {
       const card = document.createElement('article'); card.className = 'booking-card card'; card.innerHTML = loanCard(item);
       if (item.status === 'reserved') {
-        const button = document.createElement('button'); button.textContent = 'Отменить бронь';
+        const button = document.createElement('button'); setText(button, 'Отменить бронь');
         const feedback = document.createElement('p'); feedback.setAttribute('role','status');
         button.onclick = () => action(button, feedback, async () => {
           await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await bookings();

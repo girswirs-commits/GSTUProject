@@ -1,5 +1,6 @@
+import {tr, setText} from './i18n.js';
 import {api, query} from './api.js';
-import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, date} from './ui.js';
+import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup} from './ui.js';
 import {renderRequests} from './requests.js';
 const user = await session(true);
 let panel = 'loans', generation = 0;
@@ -38,13 +39,13 @@ function renderLoan(item) {
   if (['reserved','issued','overdue'].includes(item.status)) {
     const form = document.createElement('form'); form.className = 'actions';
     const issue = item.status === 'reserved';
-    form.innerHTML = `<label>Состояние при ${issue ? 'выдаче' : 'возврате'}<select name="condition">${options(conditions)}</select></label><button>${issue ? 'Выдать' : 'Принять возврат'}</button>`;
+    form.innerHTML = `<label>${tr(issue ? 'Состояние при выдаче' : 'Состояние при возврате')}<select name="condition">${options(conditions)}</select></label><button>${tr(issue ? 'Выдать' : 'Принять возврат')}</button>`;
     form.onsubmit = event => { event.preventDefault(); action($('button', form), feedback, async () => {
       await api(`/api/manage/loans/${item.id}/${issue ? 'issue' : 'return'}/`, {method:'POST', body:{[issue ? 'condition_on_issue' : 'condition_on_return']:form.elements.condition.value}}); await load();
     }); };
     card.append(form);
     if (issue) {
-      const cancel = document.createElement('button'); cancel.textContent = 'Отменить бронь';
+      const cancel = document.createElement('button'); setText(cancel, 'Отменить бронь');
       cancel.onclick = () => action(cancel, feedback, async () => { await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await load(); }); card.append(cancel);
     }
   }
@@ -52,9 +53,9 @@ function renderLoan(item) {
 }
 function renderUser(item) {
   const card = document.createElement('article'); card.className = 'card';
-  card.innerHTML = `<h3>${escape(item.email)}</h3><p>${escape(item.group_name || 'Без группы')} · ${escape(item.role)}</p><p>${item.is_blocked ? 'Заблокирован' : 'Активен'} ${escape(item.blocked_reason || '')}</p>`;
+  card.innerHTML = `<h3>${escape(item.email)}</h3><p>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${tr(item.role==='admin'?'Администратор':'Пользователь')}</p><p>${tr(item.is_blocked ? 'Заблокирован' : 'Активен')} ${escape(item.blocked_reason || '')}</p>`;
   const form = document.createElement('form'); form.className = 'actions';
-  form.innerHTML = `${item.is_blocked ? '' : '<label>Причина блокировки<input name="blocked_reason" required></label>'}<button>${item.is_blocked ? 'Разблокировать' : 'Заблокировать'}</button><p class="form-message" role="status"></p>`;
+  form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button>${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
   form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
     await api(`/api/manage/users/${encodeURIComponent(item.id)}/block/`, {method:'POST', body:{is_blocked:!item.is_blocked, blocked_reason:form.elements.blocked_reason?.value || ''}}); await load();
   }); };
@@ -62,34 +63,34 @@ function renderUser(item) {
 }
 function renderEvents(events) {
   if (!events.length) { message(notice, 'Событий пока нет.'); return; }
-  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Время</th><th>Действие</th><th>Исполнитель</th><th>Объект</th><th>Изменение</th><th>Детали</th></tr></thead><tbody>${events.map(event => `<tr><td>${escape(date(event.created_at))}</td><td>${escape(event.action)}</td><td>${escape(event.actor?.email || event.actor?.id || 'Система')}</td><td>${escape(event.loan_id ? `Бронь № ${event.loan_id}` : event.target_user_id || '')}</td><td>${escape(event.previous_status || '')} -> ${escape(event.new_status || '')}</td><td>${escape(typeof event.details === 'object' ? JSON.stringify(event.details) : event.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${escape(event.action)}</td><td>${escape(event.actor?.email || event.actor?.id || 'Система')}</td><td>${escape(event.loan_id ? `Бронь № ${event.loan_id}` : event.target_user_id || '')}</td><td>${escape(event.previous_status || '')} -> ${escape(event.new_status || '')}</td><td>${escape(typeof event.details === 'object' ? JSON.stringify(event.details) : event.details)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function renderSync(jobs) {
   const form = document.createElement('form'); form.className = 'widget-card';
-  form.innerHTML = `<h3>Импорт пользователей из CSV</h3><p>Колонки: email, first_name, last_name, role; group_name необязательна. Роль user. Пароли не включайте в файл. UTF-8, до 5 МиБ и 1000 строк.</p><label>CSV-файл<input type="file" name="csv_file" accept=".csv,text/csv" required></label><button>Импортировать</button><p class="form-message" role="status"></p>`;
+  form.innerHTML = `<h3><span data-i18n="Импорт пользователей из CSV">Импорт пользователей из CSV</span></h3><p><span data-i18n="Колонки: email, first_name, last_name, role; group_name необязательна. Роль user. Пароли не включайте в файл. UTF-8, до 5 МиБ и 1000 строк.">Колонки: email, first_name, last_name, role; group_name необязательна. Роль user. Пароли не включайте в файл. UTF-8, до 5 МиБ и 1000 строк.</span></p><label><span data-i18n="CSV-файл">CSV-файл</span><input type="file" name="csv_file" accept=".csv,text/csv" required></label><button><span data-i18n="Импортировать">Импортировать</span></button><p class="form-message" role="status"></p>`;
   form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
     const file = form.elements.csv_file.files[0];
     if (!file || file.size > 5 * 1024 * 1024) throw new Error('Выберите CSV размером до 5 МиБ.');
     const result = await api('/api/manage/users/import/', {method:'POST', body:new FormData(form)});
-    message($('.form-message', form), result.detail || 'Файл обработан.');
-    const report = document.createElement('div'); report.innerHTML = `<p>Создано: ${escape(result.created_django ?? 0)}. Обновлено: ${escape(result.updated_django ?? 0)}. В очереди: ${escape(result.queued ?? 0)}.</p><ul>${(result.details || []).map(row => `<li>${escape(row.email)} · ${escape(row.django_status)} · ${escape(row.keycloak_status)}</li>`).join('')}</ul>`; form.append(report);
+    message($('.form-message', form), result.detail || 'Файл обработан.',false,{},Boolean(result.detail));
+    const report = document.createElement('div'); report.innerHTML = `<p>${tr('Создано: {created}. Обновлено: {updated}. В очереди: {queued}.',{created:result.created_django ?? 0,updated:result.updated_django ?? 0,queued:result.queued ?? 0})}</p><ul>${(result.details || []).map(row => `<li>${escape(row.email)} · ${escape(row.django_status)} · ${escape(row.keycloak_status)}</li>`).join('')}</ul>`; form.append(report);
     form.reset();
     await refreshJobs();
   }); };
-  const refresh = document.createElement('button'); refresh.textContent = 'Обновить статусы синхронизации';
+  const refresh = document.createElement('button'); setText(refresh, 'Обновить статусы синхронизации');
   const list = document.createElement('div');
   async function refreshJobs() {
     draw(await api('/api/manage/users/sync-jobs/'));
   }
   function draw(items) {
-    list.innerHTML = `<h3>Синхронизация с Keycloak</h3><div class="table-wrap"><table><thead><tr><th>Пользователь</th><th>Состояние</th><th>Попытки</th><th>Следующая попытка</th><th>Ошибка</th><th>Обновлено</th></tr></thead><tbody>${items.map(job => `<tr><td>${escape(job.user?.email || job.user?.id || job.user)}</td><td>${escape(job.state)}</td><td>${escape(job.attempts)}</td><td>${escape(date(job.next_retry))}</td><td>${escape(job.last_error)}</td><td>${escape(date(job.updated_at))}</td></tr>`).join('')}</tbody></table>${items.length ? '' : '<p>Заданий синхронизации пока нет.</p>'}</div>`;
+    list.innerHTML = `<h3><span data-i18n="Синхронизация с Keycloak">Синхронизация с Keycloak</span></h3><div class="table-wrap"><table><thead><tr><th><span data-i18n="Пользователь">Пользователь</span></th><th><span data-i18n="Состояние">Состояние</span></th><th><span data-i18n="Попытки">Попытки</span></th><th><span data-i18n="Следующая попытка">Следующая попытка</span></th><th><span data-i18n="Ошибка">Ошибка</span></th><th><span data-i18n="Обновлено">Обновлено</span></th></tr></thead><tbody>${items.map(job => `<tr><td>${escape(job.user?.email || job.user?.id || job.user)}</td><td>${escape(job.state)}</td><td>${escape(job.attempts)}</td><td>${dateMarkup(job.next_retry)}</td><td>${escape(job.last_error)}</td><td>${dateMarkup(job.updated_at)}</td></tr>`).join('')}</tbody></table>${items.length ? '' : '<p><span data-i18n="Заданий синхронизации пока нет.">Заданий синхронизации пока нет.</span></p>'}</div>`;
   }
   refresh.onclick = () => action(refresh, notice, async () => { await refreshJobs(); message(notice); });
   root.append(form, refresh, list); draw(jobs);
 }
 function renderStats(data) {
   const labels = {total_bookings:'Всего броней',active_bookings:'Активные брони',overdue_bookings:'Просроченные брони',total_equipment:'Приборы'};
-  root.innerHTML = `<div class="cards-grid">${Object.entries(labels).map(([key,label]) => `<article class="card"><h3>${label}</h3><strong>${escape(data.counters?.[key] ?? 'Нет данных')}</strong></article>`).join('')}</div><div class="widget-card"><h3>Топ оборудования за текущий месяц</h3><ol>${(data.top_equipment || []).map(item => `<li>${escape(item.name)} · ${escape(item.count)} броней</li>`).join('') || '<li>Бронирований пока нет</li>'}</ol></div><div class="widget-card"><h3>Бронирования по группам</h3><ul>${(data.groups || []).map(item => `<li>${escape(item.group_name || 'Без группы')} · ${escape(item.total_bookings)}</li>`).join('') || '<li>Данных пока нет</li>'}</ul></div>`;
+  root.innerHTML = `<div class="cards-grid">${Object.entries(labels).map(([key,label]) => `<article class="card"><h3>${tr(label)}</h3><strong>${data.counters?.[key] == null ? tr('Нет данных') : escape(data.counters[key])}</strong></article>`).join('')}</div><div class="widget-card"><h3><span data-i18n="Топ оборудования за текущий месяц">Топ оборудования за текущий месяц</span></h3><ol>${(data.top_equipment || []).map(item => `<li>${escape(item.name)} · ${escape(item.count)} ${tr('броней')}</li>`).join('') || '<li><span data-i18n="Бронирований пока нет">Бронирований пока нет</span></li>'}</ol></div><div class="widget-card"><h3><span data-i18n="Бронирования по группам">Бронирования по группам</span></h3><ul>${(data.groups || []).map(item => `<li>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${escape(item.total_bookings)}</li>`).join('') || '<li><span data-i18n="Данных пока нет">Данных пока нет</span></li>'}</ul></div>`;
 }
 if (isAdmin(user)) {
   $('#admin-content').hidden = false; profile(user); statusOptions();

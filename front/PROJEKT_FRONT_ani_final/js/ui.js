@@ -1,23 +1,28 @@
+import {t, tr, setText, rawText, initLanguage, translatePage, currentLanguage} from './i18n.js';
 import {api, loginURL} from './api.js';
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const date = value => value ? new Date(value).toLocaleString('ru-RU') : 'Нет';
+export const date = value => value ? new Date(value).toLocaleString(currentLanguage()) : t('Нет');
+export const dateMarkup = value => value ? `<time data-i18n-date datetime="${escape(value)}">${escape(date(value))}</time>` : tr('Нет');
 export const isAdmin = user => user?.role === 'admin';
-export function message(target, text = '', error = false) {
-  target.hidden = !text; target.classList.add('notice'); target.classList.toggle('error', error); target.textContent = text;
+export function message(target, text = '', error = false, params = {}, raw = false) {
+  target.hidden = !text; target.classList.add('notice'); target.classList.toggle('error', error);
+  target.replaceChildren(); const label = document.createElement('span');
+  if(raw) rawText(label,text); else setText(label,text,params);
+  target.append(label);
 }
 function offerLogin(error) {
   const href = loginURL(error.loginUrl);
   $('#login-link').href = href; $('#login-link').hidden = false;
   $('#logout').hidden = true; $('#admin-link').hidden = true;
-  $('#session-label').textContent = 'Требуется вход';
+  setText($('#session-label'), 'Требуется вход');
   return href;
 }
 export function showError(target, error) {
-  message(target, error.message, true);
+  message(target, error.message, true, {}, error.serverMessage === true);
   if (error.status === 401) {
     target.append(' ');
-    const link = document.createElement('a'); link.href = offerLogin(error); link.textContent = 'Войти через Keycloak'; target.append(link);
+    const link = document.createElement('a'); link.href = offerLogin(error); setText(link, 'Войти через Keycloak'); target.append(link);
   }
 }
 export function safeURL(url) {
@@ -26,23 +31,26 @@ export function safeURL(url) {
 }
 export function imageMarkup(url, title, className = 'card-img') {
   const safe = safeURL(url);
-  return safe ? `<img class="${className}" src="${escape(safe)}" alt="${escape(title)}" loading="lazy">` : '<div class="image-placeholder">Фото пока нет</div>';
+  return safe ? `<img class="${className}" src="${escape(safe)}" alt="${escape(title)}" loading="lazy">` : '<div class="image-placeholder"><span data-i18n="Фото пока нет">Фото пока нет</span></div>';
 }
 export async function session(required = false) {
+  initLanguage();
   document.addEventListener('error', event => {
-    if (event.target.tagName === 'IMG' && event.target.closest('.card, .gallery')) {
-      const fallback = document.createElement('div'); fallback.className = 'image-placeholder'; fallback.textContent = 'Фото недоступно. Обновите страницу.'; event.target.replaceWith(fallback);
+    if (event.target.tagName === 'IMG' && event.target.closest('.card, .gallery, .viewer, .booking-item-info')) {
+      const fallback = document.createElement('div'); fallback.className = 'image-placeholder'; setText(fallback, 'Фото недоступно. Обновите страницу.'); event.target.replaceWith(fallback);
     }
   }, true);
   const theme = $('#themeToggle');
   let dark = false;
   try { dark = localStorage.getItem('theme') === 'dark'; } catch {}
-  document.body.classList.toggle('dark-theme', dark);
-  theme.onclick = () => { dark = !dark; document.body.classList.toggle('dark-theme', dark); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {} };
+  const applyTheme = () => { document.body.classList.toggle('dark-theme', dark); theme.classList.toggle('dark',dark); theme.setAttribute('aria-pressed',String(dark)); };
+  applyTheme();
+  theme.onclick = () => { dark = !dark; applyTheme(); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {} };
   $('#login-link').href = loginURL();
   try {
     const user = await api('/api/auth/me/');
-    $('#session-label').textContent = user.email;
+    rawText($('#session-label'), user.first_name || user.email);
+    $('#session-label').title=user.email; $('#session-avatar').textContent=initials(user);
     $('#admin-link').hidden = !isAdmin(user); $('#logout').hidden = false;
     $('#logout').onclick = async () => {
       await action($('#logout'), $('#session-message'), async () => {
@@ -53,7 +61,7 @@ export async function session(required = false) {
     };
     return user;
   } catch (error) {
-    $('#session-label').textContent = error.status === 401 ? 'Гость' : 'Вход не проверен';
+    setText($('#session-label'),error.status === 401 ? 'Гость' : 'Вход не проверен');
     $('#login-link').hidden = false;
     if (error.status === 401) offerLogin(error);
     if (required || error.status !== 401) showError($('#session-message'), error);
@@ -67,23 +75,33 @@ export async function action(button, target, callback) {
   try { await callback(); } catch (error) { showError(target, error); }
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
-export function dialog(title, html) {
+export function dialog(title, html, translateTitle = true) {
   const element = $('#detail-dialog');
-  element.innerHTML = `<button type="button" class="dialog-close" aria-label="Закрыть">×</button><h2 id="dialog-title">${escape(title)}</h2>${html}`;
+  element.innerHTML = `<header><div class="breadcrumb">${tr('Каталог')}</div><h1 id="dialog-title">${translateTitle ? tr(title) : escape(title)}</h1><button type="button" class="close dialog-close" data-i18n-label="Закрыть">×</button></header>${html}`;
   $('.dialog-close', element).onclick = () => element.close();
+  translatePage(element);
   if (!element.open) element.showModal();
   return element;
 }
+const initials = user => ([user.first_name, user.last_name].filter(Boolean).map(name=>name[0]).join('') || user.email?.slice(0,2) || '?').toUpperCase();
 export function profile(user) {
-  $('#profile-card').innerHTML = `<h2>${escape([user.first_name, user.last_name].filter(Boolean).join(' ') || user.email)}</h2><p>${escape(user.email)}</p><p>${isAdmin(user) ? 'Администратор' : 'Пользователь'} · ${escape(user.group_name || 'Группа не указана')}</p>${user.is_blocked ? `<p class="notice error">Бронирование заблокировано: ${escape(user.blocked_reason || 'Обратитесь на кафедру')}</p>` : ''}`;
+  $('#profile-card').innerHTML = `<span class="avatar-large-fallback" aria-hidden="true">${escape(initials(user))}</span><h2 class="${user.first_name || user.last_name ? '' : 'account-email-name'}">${escape([user.first_name, user.last_name].filter(Boolean).join(' ') || user.email)}</h2><p>${escape(user.email)}</p><p>${tr(isAdmin(user) ? 'Администратор' : 'Пользователь')} · ${user.group_name ? escape(user.group_name) : tr('Группа не указана')}</p>${user.is_blocked ? `<p class="notice error">${tr('Бронирование заблокировано')}: ${user.blocked_reason ? escape(user.blocked_reason) : tr('Обратитесь на кафедру')}</p>` : ''}`;
 }
-export function options(items) { return items.map(([value,label]) => `<option value="${escape(value)}">${escape(label)}</option>`).join(''); }
+export function options(items) { return items.map(([value,label]) => `<option value="${escape(value)}" data-i18n="${escape(label)}">${escape(label)}</option>`).join(''); }
 export const loanStatuses = [['','Все статусы'],['reserved','Ожидает выдачи'],['issued','На руках'],['overdue','Просрочено'],['returned','Возвращено'],['cancelled','Отменено']];
 export const requestStatuses = [['','Все статусы'],['pending','На рассмотрении'],['approved','Одобрено'],['in_progress','В работе'],['completed','Завершено'],['rejected','Отклонено']];
 export const conditions = [['ok','Исправно'],['damaged_case','Повреждён корпус'],['broken','Неисправно'],['lost','Утеряно']];
 export function loanCard(loan) {
-  return `<div class="card-top"><strong>${escape(loan.status_display || loan.status)}</strong><span>№ ${escape(loan.id)}</span></div><h3>${escape(loan.item_name)}</h3><p>${loan.serial_num ? `Инв. № ${escape(loan.serial_num)}` : `Количество: ${escape(loan.quantity)}`}</p><p>${escape(date(loan.start_time))} -> ${escape(date(loan.due_time))}</p>${loan.user ? `<p>${escape(loan.user.email)} · ${escape(loan.user.group_name)}</p>` : ''}<p>Выдано: ${escape(date(loan.actual_issued_at))}<br>Возвращено: ${escape(date(loan.returned_at))}</p>`;
+  return `<div class="card-top"><strong>${statusLabel(loan.status,loan.status_display)}</strong><span>№ ${escape(loan.id)}</span></div><h3>${escape(loan.item_name)}</h3><p>${loan.serial_num ? `${tr('Инв. №')} ${escape(loan.serial_num)}` : `${tr('Количество')}: ${escape(loan.quantity)}`}</p><p>${dateMarkup(loan.start_time)} -> ${dateMarkup(loan.due_time)}</p>${loan.user ? `<p>${escape(loan.user.email)} · ${escape(loan.user.group_name)}</p>` : ''}<p>${tr('Выдано')}: ${dateMarkup(loan.actual_issued_at)}<br>${tr('Возвращено')}: ${dateMarkup(loan.returned_at)}</p>`;
 }
 
-export const occupancy = item => item.occupancy_display || ({available:'Свободно',reserved:'Забронировано сейчас',issued:'Выдано на руки',overdue:'Возврат просрочен'}[item.occupancy]) || item.status_display || item.status;
-export const technical = item => ({available:'В эксплуатации',repair:'На ремонте',blacklist:'Списано'}[item.technical_status]) || item.condition_display || item.condition;
+export function statusLabel(value, fallback = value) {
+  const labels = Object.fromEntries([...loanStatuses, ...requestStatuses]);
+  return labels[value] ? tr(labels[value]) : escape(fallback);
+}
+export const conditionLabel = item => { const label = Object.fromEntries(conditions)[item.condition]; return label ? tr(label) : escape(item.condition_display || item.condition); };
+export const occupancy = item => {
+  const label = {available:'Свободно',reserved:'Забронировано сейчас',issued:'Выдано на руки',overdue:'Возврат просрочен'}[item.occupancy || item.status];
+  return label ? tr(label) : escape(item.occupancy_display || item.status_display || item.status);
+};
+export const technical = item => { const label = {available:'В эксплуатации',repair:'На ремонте',blacklist:'Списано'}[item.technical_status]; return label ? tr(label) : conditionLabel(item); };
