@@ -1,0 +1,114 @@
+// Изолированная проверка интерфейса с управляемыми HTTP-ответами.
+// Реальный PostgreSQL/OIDC сценарий проверяется отдельно на общем стенде.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(__dirname, '..');
+const server = http.createServer(async (req, res) => {
+  const file = path.resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+  try { const body = await fs.readFile(file); res.setHeader('Content-Type', {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.gif':'image/gif'}[path.extname(file)] || 'application/octet-stream'); res.end(body); }
+  catch { res.writeHead(404).end(); }
+});
+(async () => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless:true});
+  const page = await browser.newPage({viewport:{width:1280,height:900}});
+  try {
+    const errors = []; page.on('pageerror', error => errors.push(error.message));
+    let user = null, failBooking = false, bookingCalls = 0, calls = [], images = [], documents = [];
+    let loan = {id:10,item_name:'Плата',serial_num:'UNO-001',quantity:1,start_time:'2026-11-20T09:00:00Z',due_time:'2026-11-21T09:00:00Z',status:'reserved',status_display:'Ожидает выдачи',user:{id:'user-id',email:'student@example.test',group_name:'ИТ-31'}};
+    const equipment = [1,2].map(id => ({id,name:'Arduino Uno',serial_num:`UNO-00${id}`,category_name:'Платы',condition:'ok',condition_display:'Исправно',status:id===1?'issued':'available',status_display:id===1?'Выдано':'Свободно',reserved_intervals:[]}));
+    const requests = [{id:3,title:'Новый прибор',description:'Для лаборатории',request_type:'new',status:'pending'}];
+    await page.route('**/api/**', async route => {
+      const req = route.request(), url = new URL(req.url()), method = req.method(), endpoint = url.pathname;
+      calls.push({endpoint,method,body:req.postData(),headers:req.headers()});
+      const json = (data, status=200) => route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+      if (method !== 'GET') assert.equal(req.headers()['x-csrftoken'], 'csrf-fixture');
+      if (endpoint === '/api/auth/csrf/') return json({csrf_token:'csrf-fixture'});
+      if (endpoint === '/api/auth/me/') return user ? json(user) : json({detail:'Требуется авторизация'},401);
+      if (endpoint === '/api/auth/logout/') {user=null; return json({logout_url:'/index.html'});}
+      if (endpoint === '/api/categories/') return json([{id:1,name:'Платы'}]);
+      if (endpoint === '/api/equipment/') return json(url.searchParams.get('search')==='пусто' ? [] : equipment);
+      if (/^\/api\/equipment\/\d+\/$/.test(endpoint)) return json(equipment[0]);
+      if (endpoint === '/api/batches/') return json([{id:5,name:'Методичка',total_quantity:10,available_quantity:5}]);
+      if (endpoint === '/api/bookings/' && method==='POST') {
+        bookingCalls++;
+        await new Promise(resolve => setTimeout(resolve,100));
+        if (!user) return json({detail:'Требуется авторизация'},401);
+        if (failBooking) return json({detail:'Выбранный период занят'},400);
+        return json({detail:'Бронь создана сервером',booking:{id:10}},201);
+      }
+      if (endpoint === '/api/bookings/my/' || endpoint === '/api/manage/loans/') return json([loan]);
+      if (endpoint.endsWith('/cancel/')) {loan.status='cancelled';loan.status_display='Отменено';return json({status:'success'});}
+      if (endpoint.endsWith('/issue/')) {loan.status='issued';loan.status_display='На руках';return json({status:'success'});}
+      if (endpoint.endsWith('/return/')) {loan.status='returned';loan.status_display='Возвращено';return json({status:'success'});}
+      if (endpoint === '/api/requests/') return method==='GET' ? json(requests) : json({detail:'Заявка зарегистрирована'},201);
+      if (endpoint.endsWith('/resolve/')) {requests[0].status=JSON.parse(req.postData()).status;return json({status:'success'});}
+      if (endpoint === '/api/manage/users/') return json([{id:'user-id',email:'student@example.test',role:'user',is_blocked:false}]);
+      if (endpoint.endsWith('/block/')) return json({status:'success'});
+      if (endpoint === '/api/manage/events/') return json([{id:1,action:'booking.issue',actor:{email:'admin@example.test'},loan_id:10,previous_status:'reserved',new_status:'issued',created_at:'2026-11-20T09:00:00Z',details:{note:'<script>alert(1)</script>'}}]);
+      if (endpoint === '/api/manage/stats/') return json({counters:{total_bookings:3,active_bookings:1,overdue_bookings:0,total_equipment:2},top_equipment:[{equipment_id:1,name:'Arduino Uno',count:2}],groups:[{group_name:'ИТ-31',total_bookings:3}]});
+      if (endpoint === '/api/manage/users/sync-jobs/') return json([{id:1,user:{email:'student@example.test'},state:'completed',attempts:1}]);
+      if (endpoint === '/api/manage/users/import/') return json({detail:'Импорт выполнен',created:1});
+      if (endpoint.endsWith('/images/')) {
+        if (method==='GET') return json(images);
+        images.push({id:7,image_url:'/image/logo.png',is_main:true});return json(images[0],201);
+      }
+      if (endpoint.endsWith('/documents/')) {
+        if (method==='GET') return json(documents);
+        documents.push({id:8,title:'Инструкция',file_url:'/instruction.pdf'});return json(documents[0],201);
+      }
+      if (method==='DELETE' && endpoint.includes('/images/')) {images=[];return route.fulfill({status:204});}
+      if (method==='DELETE' && endpoint.includes('/documents/')) {documents=[];return route.fulfill({status:204});}
+      throw new Error(`Неожиданный API ${method} ${endpoint}`);
+    });
+    await page.goto(origin+'/index.html');
+    await page.getByText('Найдено: 2',{exact:true}).waitFor();
+    assert.equal(await page.locator('#cards-container .card').count(),2);
+    assert.match(await page.locator('#cards-container').innerText(),/UNO-001/);
+    assert.match(await page.locator('#cards-container').innerText(),/UNO-002/);
+    assert.equal(await page.locator('#admin-link').isVisible(),false);
+    await page.locator('#cards-container button').first().click();
+    await page.locator('#booking-form').waitFor();
+    assert.equal(await page.locator('[name=quantity]').count(),0);
+    const today = new Date(); today.setMinutes(today.getMinutes()-today.getTimezoneOffset()); const day=today.toISOString().slice(0,10);
+    await page.locator('[name=start_time]').fill(day); await page.locator('[name=due_time]').fill(day);
+    await page.getByRole('button',{name:'Забронировать',exact:true}).click();
+    await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
+    assert.match(await page.getByRole('link',{name:'Войти через Keycloak'}).getAttribute('href'),/^\/oidc\/authenticate\/\?next=/);
+    await page.locator('.dialog-close').click();
+    user={id:'user-id',email:'student@example.test',role:'user',group_name:'ИТ-31'};
+    await page.reload(); await page.locator('#cards-container button').first().click();
+    await page.locator('[name=start_time]').fill(day); await page.locator('[name=due_time]').fill(day);
+    failBooking=true; await page.getByRole('button',{name:'Забронировать',exact:true}).click(); await page.getByText('Выбранный период занят',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Бронь создана сервером',{exact:true}).count(),0);
+    failBooking=false; const before=bookingCalls;
+    await page.getByRole('button',{name:'Забронировать',exact:true}).click();
+    await page.getByText('Бронь создана сервером',{exact:true}).waitFor(); assert.equal(bookingCalls,before+1);
+    await page.locator('.dialog-close').click(); await page.getByRole('button',{name:'Методические материалы',exact:true}).click();
+    await page.getByText('Доступно 5 из 10',{exact:true}).waitFor(); await page.locator('#cards-container button').click();
+    await page.locator('[name=quantity]').fill('2');await page.locator('[name=start_time]').fill(day);await page.locator('[name=due_time]').fill(day);await page.getByRole('button',{name:'Забронировать',exact:true}).click();await page.getByText('Бронь создана сервером',{exact:true}).waitFor();
+    assert.equal(JSON.parse(calls.filter(c=>c.endpoint==='/api/bookings/'&&c.method==='POST').at(-1).body).quantity,2);
+    await page.goto(origin+'/profile.html');await page.getByRole('button',{name:'Отменить бронь',exact:true}).click();await page.locator('#bookings-list').getByText('Отменено',{exact:true}).waitFor();
+    await page.goto(origin+'/admin.html');await page.getByText('Этот раздел доступен только администратору кафедры.',{exact:true}).waitFor();assert.equal(await page.locator('#admin-content').isVisible(),false);
+    user={id:'admin-id',email:'admin@example.test',role:'admin'};loan.status='reserved';loan.status_display='Ожидает выдачи';
+    await page.reload();await page.getByRole('button',{name:'Выдать',exact:true}).click();await page.locator('#admin-results').getByText('На руках',{exact:true}).waitFor();await page.getByRole('button',{name:'Принять возврат',exact:true}).click();await page.locator('#admin-results').getByText('Возвращено',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Пользователи',exact:true}).click();await page.locator('[name=blocked_reason]').fill('Просрочка');await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname === '/api/manage/users/'), page.getByRole('button',{name:'Заблокировать',exact:true}).click()]);
+    await page.getByRole('button',{name:'Заявки',exact:true}).click();await page.locator('#admin-results [name=status]').selectOption('approved');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByText('new · approved',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Журнал событий',exact:true}).click();await page.getByText('booking.issue',{exact:true}).waitFor();assert.equal(await page.locator('#admin-results script').count(),0);
+    await page.getByRole('button',{name:'Статистика',exact:true}).click();await page.getByText('Arduino Uno · 2 броней',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Импорт пользователей',exact:true}).click();await page.getByText('completed',{exact:true}).waitFor();await page.locator('[name=csv_file]').setInputFiles({name:'users.csv',mimeType:'text/csv',buffer:Buffer.from('email,first_name,last_name,role\nstudent@example.test,Иван,Иванов,user')});await page.getByRole('button',{name:'Импортировать',exact:true}).click();await page.getByText('Импорт выполнен',{exact:true}).waitFor();
+    await page.goto(origin+'/index.html');await page.locator('#cards-container button').first().click();await page.locator('input[accept="image/jpeg,image/png,image/webp"]').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from('fixture')});await page.getByRole('button',{name:'Загрузить фото',exact:true}).click();await page.getByText('Основное фото',{exact:true}).waitFor();
+    page.on('dialog',d=>d.accept());await page.getByRole('button',{name:'Удалить фото',exact:true}).click();await page.getByText('Фотографий пока нет.',{exact:true}).waitFor();
+    await page.locator('input[accept="application/pdf"]').setInputFiles({name:'doc.pdf',mimeType:'application/pdf',buffer:Buffer.from('fixture')});await page.getByRole('button',{name:'Загрузить PDF',exact:true}).click();await page.getByRole('link',{name:'Инструкция',exact:true}).waitFor();await page.getByRole('button',{name:'Удалить PDF',exact:true}).click();await page.getByText('Документов пока нет.',{exact:true}).waitFor();
+    await page.locator('.dialog-close').click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.SCREENSHOT_PATH || '/tmp/gstu-ui-mobile.png',fullPage:true});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    await page.locator('#logout').click();await page.locator('#login-link').waitFor({state:'visible'});
+    assert.deepEqual(errors,[]);
+    console.log('PASS: каталог, отдельные приборы, 401, ошибки брони, партии, профиль/отмена, роли, выдача/возврат, блокировка, заявки, журнал, статистика, CSV, фото/PDF/204, мобильная вёрстка, logout.');
+  } catch (error) { console.error(await page.locator('body').innerText()); throw error; } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());
