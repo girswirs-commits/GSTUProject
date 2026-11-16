@@ -145,6 +145,8 @@ class LoanJournal(models.Model):
 
         # 4. Нельзя создавать бронь в прошлом (до сегодняшнего дня)
         now = timezone.now()
+        if not self.pk and self.due_time <= now:
+            raise ValidationError({'due_time': 'Срок возврата должен быть позже текущего времени.'})
         if not self.pk and self.start_date < timezone.localdate(now):
             raise ValidationError({'start_time': 'Дата начала не может быть в прошлом.'})
 

@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from threading import Barrier
 from unittest.mock import patch
 
@@ -176,6 +176,32 @@ class BookingActionTests(BookingFixtures, TestCase):
         transition_booking(loan.pk, actor=self.admin, action='return', condition='broken')
         self.equipment.refresh_from_db()
         self.assertEqual((self.equipment.status, self.equipment.condition), ('repair', 'broken'))
+
+    def test_expired_today_booking_rejected_without_reserving_item_or_batch(self):
+        now = timezone.make_aware(datetime(2026, 11, 16, 22, 31))
+        batch = InventoryBatch.objects.create(category=self.category, name='Методички', total_quantity=2, available_quantity=2)
+        login(self.client, self.owner)
+        with patch('django.utils.timezone.now', return_value=now):
+            for item in ({'equipment_id': self.equipment.pk}, {'inventory_batch_id': batch.pk, 'quantity': 2}):
+                for due in ('2026-11-16', now.isoformat()):
+                    response = self.post('/api/bookings/', {**item, 'start_time': '2026-11-16', 'due_time': due})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn('Срок возврата', response.json()['detail'])
+        batch.refresh_from_db()
+        self.assertEqual(batch.available_quantity, 2)
+        self.assertFalse(LoanJournal.objects.exists())
+        self.assertFalse(AuditEvent.objects.exists())
+
+    def test_today_start_in_past_allowed_when_due_time_is_future(self):
+        now = timezone.make_aware(datetime(2026, 11, 16, 22, 31))
+        login(self.client, self.owner)
+        with patch('django.utils.timezone.now', return_value=now):
+            response = self.post('/api/bookings/', {'equipment_id': self.equipment.pk,
+                                                   'start_time': '2026-11-16',
+                                                   'due_time': (now + timedelta(minutes=1)).isoformat()})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(LoanJournal.objects.count(), 1)
+        self.assertEqual(AuditEvent.objects.count(), 1)
 
 
 class BookingRaceTests(BookingFixtures, TransactionTestCase):

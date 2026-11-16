@@ -112,7 +112,7 @@ class FullSiteFlowsTests(TestCase):
         batch = InventoryBatch.objects.create(category=self.category, name='Методички', total_quantity=2, available_quantity=2)
         with patch('django.utils.timezone.now', return_value=now):
             start = datetime(2026, 11, 16, 21, 10, tzinfo=dt_timezone.utc)
-            loan = create_booking(actor=self.user, inventory_batch_id=batch.pk, quantity=2, start_time=start, due_time=start + timedelta(hours=1))
+            loan = create_booking(actor=self.user, inventory_batch_id=batch.pk, quantity=2, start_time=start, due_time=start + timedelta(hours=2))
             self.assertEqual(str(loan.start_date), '2026-11-17')
             expire_no_show_bookings()
             loan.refresh_from_db()
