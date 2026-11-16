@@ -35,5 +35,36 @@ services:
       - --password=postgres_password
       - update
 
+  # 3. Сервис S3-хранилища (MinIO)
+  minio:
+    image: minio/minio:latest
+    container_name: booking_minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"  # S3 API для бэкенда
+      - "9001:9001"  # MinIO Console Web UI для просмотра файлов в браузере
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+
+  # 4. Автоматическая инициализация бакета S3 при первом запуске
+  minio_init:
+    image: minio/mc:latest
+    container_name: booking_minio_init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 2;
+      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      /usr/bin/mc mb myminio/booking-media --ignore-existing;
+      /usr/bin/mc anonymous set download myminio/booking-media;
+      exit 0;
+      "
+
 volumes:
   pg_data:
+  minio_data:
