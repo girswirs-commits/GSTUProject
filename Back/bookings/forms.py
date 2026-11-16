@@ -39,6 +39,8 @@ class BookingForm(forms.ModelForm):
 
         self.fields['equipment'].required = False
         self.fields['inventory_batch'].required = False
+        self.fields['quantity'].required = False
+        self.fields['quantity'].initial = 1
         self.fields['equipment'].queryset = Equipment.objects.filter(
             status='available',
             condition='ok'
@@ -56,6 +58,10 @@ class BookingForm(forms.ModelForm):
         batch = cleaned_data.get('inventory_batch')
         start_d = cleaned_data.get('start_date')
         end_d = cleaned_data.get('end_date')
+
+        if not cleaned_data.get('quantity'):
+            cleaned_data['quantity'] = 1
+            self.instance.quantity = 1
 
         if not equipment and not batch:
             raise forms.ValidationError("Необходимо выбрать либо оборудование, либо партию методичек.")

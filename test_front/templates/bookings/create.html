@@ -32,10 +32,17 @@
 
     <form method="post">
       {% csrf_token %}
+      {{ form.quantity.as_hidden }}
 
-      {% if form.non_field_errors %}
+      {% if form.errors %}
         <div class="alert alert-error">
-          {{ form.non_field_errors.0 }}
+          <ul style="margin: 0; padding-left: 1.25rem;">
+            {% for field, errors in form.errors.items %}
+              {% for error in errors %}
+                <li>{% if field != '__all__' %}<strong>{{ field }}:</strong> {% endif %}{{ error }}</li>
+              {% endfor %}
+            {% endfor %}
+          </ul>
         </div>
       {% endif %}
 

@@ -40,7 +40,7 @@ class OIDCSessionRefresh(SessionRefresh):
             and request.session.get(BACKEND_SESSION_KEY) == 'accounts.backends.KeycloakOIDCAuthenticationBackend'
             and request.path not in self.exempt_urls
             and request.method not in ('GET', 'HEAD', 'OPTIONS')
-            and 0 < expiration <= time.time()
+            and expiration <= time.time()
         ):
             # Нельзя выполнять POST со старыми полномочиями, пока GET не обновил вход.
             return HttpResponseForbidden('Срок подтверждения входа истёк. Обновите страницу и повторите действие.')

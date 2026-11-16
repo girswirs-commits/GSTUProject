@@ -27,7 +27,16 @@ def expire_no_show_bookings():
     count = expired_loans.count()
     if count > 0:
         logger.info(f"[Автоотмена] Найдено {count} невостребованных броней. Переводим в статус 'cancelled'.")
+        eq_ids = list(expired_loans.values_list('equipment_id', flat=True))
         expired_loans.update(status='cancelled')
+        from equipment.models import Equipment
+        for eq_id in set(filter(None, eq_ids)):
+            has_other = LoanJournal.objects.filter(
+                equipment_id=eq_id,
+                status__in=['reserved', 'issued', 'overdue']
+            ).exists()
+            if not has_other:
+                Equipment.objects.filter(pk=eq_id).update(status='available')
     else:
         logger.debug("[Автоотмена] Невостребованных броней нет.")
 

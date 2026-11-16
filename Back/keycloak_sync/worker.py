@@ -16,17 +16,22 @@ MAX_ATTEMPTS = 10
 
 def process_batch(limit=50):
     done = 0
+    skipped_user_ids = set()
     for _ in range(limit):
         due = Q(state=SyncJob.State.PENDING) | Q(
             state=SyncJob.State.FAILED, next_retry__lte=timezone.now(),
         )
         with transaction.atomic():
-            job = SyncJob.objects.filter(
-                due, attempts__lt=MAX_ATTEMPTS
-            ).select_for_update(skip_locked=True).order_by('pk').first()
+            qs = SyncJob.objects.filter(due, attempts__lt=MAX_ATTEMPTS)
+            if skipped_user_ids:
+                qs = qs.exclude(user_id__in=skipped_user_ids)
+            job = qs.select_for_update(skip_locked=True).order_by('pk').first()
             if job is None:
                 break
-            user = get_user_model().objects.select_for_update().get(pk=job.user_id)
+            user = get_user_model().objects.filter(pk=job.user_id).select_for_update(skip_locked=True).first()
+            if user is None:
+                skipped_user_ids.add(job.user_id)
+                continue
             job.attempts += 1
             permanent = False
             try:

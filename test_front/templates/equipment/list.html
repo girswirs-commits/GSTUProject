@@ -47,8 +47,10 @@
     <select name="status" id="status-select" class="form-select" onchange="this.form.submit()">
       <option value="">Любое состояние</option>
       <option value="available" {% if selected_status == 'available' %}selected{% endif %}>Доступно</option>
-      <option value="maintenance" {% if selected_status == 'maintenance' %}selected{% endif %}>На обслуживании</option>
-      <option value="written_off" {% if selected_status == 'written_off' %}selected{% endif %}>Списано</option>
+      <option value="reserved" {% if selected_status == 'reserved' %}selected{% endif %}>Забронировано</option>
+      <option value="issued" {% if selected_status == 'issued' %}selected{% endif %}>Выдано на руки</option>
+      <option value="repair" {% if selected_status == 'repair' or selected_status == 'maintenance' %}selected{% endif %}>В ремонте</option>
+      <option value="blacklist" {% if selected_status == 'blacklist' or selected_status == 'written_off' %}selected{% endif %}>Списано</option>
     </select>
   </div>
 

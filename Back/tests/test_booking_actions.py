@@ -30,7 +30,7 @@ class BookingActionTests(TestCase):
         login(self.client, self.admin)
         for url in (self.cancel, self.issue, self.return_url):
             self.assertEqual(self.client.get(url).status_code, 405)
-            self.assertEqual(self.status(), 'active')
+            self.assertEqual(self.status(), 'reserved')
 
     def test_owner_can_cancel_after_being_blocked(self):
         self.owner.profile.is_blocked = True
@@ -43,12 +43,12 @@ class BookingActionTests(TestCase):
         login(self.client, self.other)
         self.assertEqual(self.client.post(self.cancel).status_code, 404)
         self.assertEqual(self.client.post(self.issue).status_code, 403)
-        self.assertEqual(self.status(), 'active')
+        self.assertEqual(self.status(), 'reserved')
 
     def test_return_requires_issue_and_can_accept_blocked_owners_equipment(self):
         login(self.client, self.admin)
         self.client.post(self.return_url)
-        self.assertEqual(self.status(), 'active')
+        self.assertEqual(self.status(), 'reserved')
         self.client.post(self.issue)
         self.assertEqual(self.status(), 'issued')
         self.owner.profile.is_blocked = True
@@ -56,6 +56,15 @@ class BookingActionTests(TestCase):
         self.client.post(self.return_url)
         self.assertEqual(self.status(), 'returned')
         self.client.post(self.issue)
+        self.assertEqual(self.status(), 'returned')
+
+    def test_return_accepts_overdue_booking(self):
+        login(self.client, self.admin)
+        self.client.post(self.issue)
+        self.booking.status = 'overdue'
+        self.booking.save(update_fields=['status'])
+        self.assertEqual(self.status(), 'overdue')
+        self.client.post(self.return_url)
         self.assertEqual(self.status(), 'returned')
 
     def test_post_requires_csrf(self):

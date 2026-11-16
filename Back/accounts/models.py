@@ -15,12 +15,20 @@ class UserManager(models.Manager):
     def get_by_natural_key(self, email):
         return self.get(**{f"{self.model.USERNAME_FIELD}__iexact": email})
 
-    def create_user(self, email, **extra_fields):
+    def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError('Email адрес обязателен для создания пользователя.')
         email = email.strip().lower()
+        extra_fields.pop('username', None)
+        extra_fields.pop('password', None)
+        first_name = extra_fields.pop('first_name', None)
+        last_name = extra_fields.pop('last_name', None)
         extra_fields.setdefault('role', 'user')
         user = self.model(email=email, **extra_fields)
+        if first_name:
+            user.first_name = first_name
+        if last_name:
+            user.last_name = last_name
         user.save(using=self._db)
         return user
 
@@ -104,9 +112,59 @@ class User(models.Model):
         verbose_name_plural = 'Пользователи'
         ordering = ['email']
 
+    def __init__(self, *args, **kwargs):
+        first_name = kwargs.pop('first_name', None)
+        last_name = kwargs.pop('last_name', None)
+        kwargs.pop('username', None)
+        kwargs.pop('password', None)
+        super().__init__(*args, **kwargs)
+        if first_name is not None:
+            self.first_name = first_name
+        if last_name is not None:
+            self.last_name = last_name
+
     def __str__(self):
         role_label = 'Админ' if self.role == 'admin' else 'Пользователь'
         return f"{self.email} [{role_label}]"
+
+    @property
+    def password(self):
+        return ''
+
+    @password.setter
+    def password(self, value):
+        pass
+
+    @property
+    def first_name(self):
+        return getattr(self, '_first_name', '')
+
+    @first_name.setter
+    def first_name(self, value):
+        self._first_name = value
+
+    @property
+    def last_name(self):
+        return getattr(self, '_last_name', '')
+
+    @last_name.setter
+    def last_name(self, value):
+        self._last_name = value
+
+    def get_full_name(self):
+        full = f"{self.first_name} {self.last_name}".strip()
+        return full if full else self.email
+
+    def get_short_name(self):
+        return self.first_name or self.email
+
+    def save(self, *args, **kwargs):
+        if 'update_fields' in kwargs and kwargs['update_fields'] is not None:
+            valid_fields = {f.name for f in self._meta.fields}
+            kwargs['update_fields'] = [f for f in kwargs['update_fields'] if f in valid_fields]
+            if not kwargs['update_fields']:
+                return
+        super().save(*args, **kwargs)
 
     # Django Auth Protocol
     @property
@@ -127,7 +185,11 @@ class User(models.Model):
 
     @property
     def is_superuser(self):
-        return self.role == 'admin'
+        return False
+
+    @is_superuser.setter
+    def is_superuser(self, value):
+        pass
 
     def get_username(self):
         return self.email
@@ -136,13 +198,49 @@ class User(models.Model):
         return (self.email,)
 
     def has_perm(self, perm, obj=None):
-        return self.role == 'admin'
+        if self.role != 'admin':
+            return False
+        # Права на каталог, заявки и профили. Управление Django users/groups не передаётся.
+        if perm in ('accounts.change_user', 'auth.change_group', 'auth.add_group', 'auth.delete_group'):
+            return False
+        return True
 
     def has_perms(self, perm_list, obj=None):
-        return self.role == 'admin'
+        return all(self.has_perm(perm, obj) for perm in perm_list)
 
     def has_module_perms(self, app_label):
-        return self.role == 'admin'
+        if self.role != 'admin':
+            return False
+        if app_label in ('auth',):
+            return False
+        return True
+
+    @property
+    def groups(self):
+        class _UserGroups:
+            def __init__(self, user):
+                self.user = user
+            def all(self):
+                from django.contrib.auth.models import Group
+                if self.user.role == 'admin':
+                    return Group.objects.filter(name='Администраторы оборудования')
+                return Group.objects.none()
+            def filter(self, *args, **kwargs):
+                return self.all().filter(*args, **kwargs)
+            def exists(self):
+                return self.all().exists()
+            def set(self, groups):
+                pass
+            def clear(self):
+                pass
+        return _UserGroups(self)
+
+    @property
+    def user_permissions(self):
+        class _UserPerms:
+            def clear(self):
+                pass
+        return _UserPerms()
 
     def get_session_auth_hash(self):
         from django.utils.crypto import salted_hmac
@@ -168,7 +266,60 @@ class User(models.Model):
     # Совместимость с кодом, обращающимся к user.profile.*
     @property
     def profile(self):
-        return self
+        class _ProfileProxy:
+            def __init__(self, user):
+                self._user = user
+
+            @property
+            def keycloak_id(self):
+                if not self._user.keycloak_id:
+                    return None
+                from uuid import UUID
+                try:
+                    return UUID(str(self._user.keycloak_id))
+                except (ValueError, TypeError):
+                    return self._user.keycloak_id
+
+            @keycloak_id.setter
+            def keycloak_id(self, value):
+                self._user.keycloak_id = str(value) if value else None
+
+            @property
+            def pk(self):
+                return self._user.pk
+
+            @property
+            def id(self):
+                return self._user.id
+
+            @property
+            def is_admin(self):
+                return self._user.role == 'admin'
+
+            @property
+            def can_book(self):
+                return not self._user.is_blocked
+
+            @property
+            def block_reason(self):
+                return self._user.blocked_reason
+
+            def save(self, *args, **kwargs):
+                return self._user.save(*args, **kwargs)
+
+            def refresh_from_db(self, *args, **kwargs):
+                return self._user.refresh_from_db(*args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._user, name)
+
+            def __setattr__(self, name, value):
+                if name in ('_user', 'keycloak_id'):
+                    super().__setattr__(name, value)
+                else:
+                    setattr(self._user, name, value)
+
+        return _ProfileProxy(self)
 
     @property
     def is_admin(self):

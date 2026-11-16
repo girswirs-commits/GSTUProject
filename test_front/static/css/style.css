@@ -398,14 +398,14 @@ body {
   color: var(--success);
 }
 
-/* Желтые (на обслуживании, ожидает подтверждения) */
-.badge-maintenance, .badge-pending {
+/* Желтые (на обслуживании, ожидает подтверждения, забронировано, в ремонте) */
+.badge-maintenance, .badge-pending, .badge-reserved, .badge-repair {
   background-color: var(--warning-bg);
   color: var(--warning);
 }
 
-/* Красные (списано, просрочено, отменено) */
-.badge-written_off, .badge-expired, .badge-rejected, .badge-danger {
+/* Красные (списано, просрочено, отменено, черный список) */
+.badge-written_off, .badge-expired, .badge-rejected, .badge-danger, .badge-blacklist {
   background-color: var(--danger-bg);
   color: var(--danger);
 }

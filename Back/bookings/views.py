@@ -51,6 +51,8 @@ def booking_create(request):
                 booking.user = request.user
                 booking.status = 'reserved'
                 booking.save()
+                if booking.equipment_id:
+                    Equipment.objects.filter(pk=booking.equipment_id).update(status='reserved')
                 messages.success(
                     request,
                     f"Бронирование успешно оформлено с {booking.start_date} по {booking.end_date}!"
@@ -72,6 +74,7 @@ def booking_create(request):
     return render(request, 'bookings/create.html', {
         'form': form,
         'initial_equipment': initial_equipment,
+        'is_admin_user': getattr(request.user, 'role', '') == 'admin',
     })
 
 
@@ -85,9 +88,14 @@ def my_bookings(request):
     ).order_by('-start_time')
 
     # Если пользователь выбрал фильтр по статусу (например, 'только активные')
+    # Фильтрация по статусу
     status_filter = request.GET.get('status')
     if status_filter in ['reserved', 'issued', 'returned', 'cancelled', 'overdue']:
         bookings_qs = bookings_qs.filter(status=status_filter)
+    elif status_filter == 'active':
+        bookings_qs = bookings_qs.filter(status='reserved')
+    elif status_filter == 'expired':
+        bookings_qs = bookings_qs.filter(status='overdue')
 
     return render(request, 'bookings/my_bookings.html', {
         'bookings': bookings_qs,
@@ -104,12 +112,19 @@ def booking_cancel(request, pk):
     if not is_admin:
         queryset = queryset.filter(user=request.user)
     booking = get_object_or_404(queryset, pk=pk)
-    if booking.status == 'reserved':
+    if booking.status in ['reserved', 'active']:
         Booking.objects.filter(pk=pk).update(status='cancelled')
+        if booking.equipment_id:
+            has_other = Booking.objects.filter(
+                equipment_id=booking.equipment_id,
+                status__in=['reserved', 'issued', 'overdue']
+            ).exclude(pk=pk).exists()
+            if not has_other:
+                Equipment.objects.filter(pk=booking.equipment_id).update(status='available')
         messages.success(request, f'Бронирование #{pk} отменено.')
     else:
         messages.warning(request, 'Отменить можно только активную бронь.')
-    if is_admin and request.POST.get('from_admin'):
+    if is_admin and (request.POST.get('from_admin') or request.GET.get('from_admin')):
         return redirect('bookings:admin_bookings')
     return redirect('bookings:my_bookings')
 
@@ -135,6 +150,10 @@ def admin_bookings(request):
     status_filter = request.GET.get('status')
     if status_filter in ['reserved', 'issued', 'returned', 'cancelled', 'overdue']:
         bookings_qs = bookings_qs.filter(status=status_filter)
+    elif status_filter == 'active':
+        bookings_qs = bookings_qs.filter(status='reserved')
+    elif status_filter == 'expired':
+        bookings_qs = bookings_qs.filter(status='overdue')
 
     # Поиск по названию оборудования, инвентарному номеру или email пользователя
     search_query = request.GET.get('q', '').strip()
@@ -161,13 +180,26 @@ def booking_status_action(request, pk, action):
     profile = getattr(request.user, 'profile', None)
     if not (profile and profile.is_admin):
         return HttpResponseForbidden('Действие доступно только администратору.')
-    transitions = {'issue': ('reserved', 'issued'), 'return': ('issued', 'returned')}
+    transitions = {
+        'issue': (['reserved', 'active'], 'issued'),
+        'return': (['issued', 'overdue'], 'returned'),
+    }
     if action not in transitions:
         return HttpResponseBadRequest('Неизвестное действие.')
     booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
-    source, target = transitions[action]
-    if booking.status == source:
+    sources, target = transitions[action]
+    if booking.status in sources:
         Booking.objects.filter(pk=pk).update(status=target)
+        if booking.equipment_id:
+            if target == 'issued':
+                Equipment.objects.filter(pk=booking.equipment_id).update(status='issued')
+            elif target == 'returned':
+                has_other = Booking.objects.filter(
+                    equipment_id=booking.equipment_id,
+                    status__in=['reserved', 'issued', 'overdue']
+                ).exclude(pk=pk).exists()
+                if not has_other:
+                    Equipment.objects.filter(pk=booking.equipment_id).update(status='available')
         messages.success(request, f'Статус бронирования #{pk} изменён.')
     else:
         messages.warning(request, 'Действие недоступно в текущем статусе бронирования.')

@@ -84,18 +84,29 @@
           {% for b in bookings %}
             <tr>
               <td>{{ b.id }}</td>
-              <td><strong>{{ b.equipment.name }}</strong></td>
-              <td><code>{{ b.equipment.inventory_number }}</code></td>
+              <td>
+                {% if b.equipment %}
+                  <strong>{{ b.equipment.name }}</strong>
+                {% elif b.inventory_batch %}
+                  <strong>{{ b.inventory_batch.name }}</strong> ({{ b.quantity }} шт.)
+                {% else %}
+                  <span>Предмет</span>
+                {% endif %}
+              </td>
+              <td>{% if b.equipment %}<code>{{ b.equipment.inventory_number }}</code>{% else %}<span style="color: var(--text-muted);">Партия</span>{% endif %}</td>
               <td>{{ b.start_date|date:"d.m.Y" }} — {{ b.end_date|date:"d.m.Y" }}</td>
               <td>
                 <span class="badge badge-{{ b.status }}">{{ b.get_status_display }}</span>
               </td>
               <td style="color: var(--text-muted); font-size: 0.85rem;">{{ b.created_at|date:"d.m.Y H:i" }}</td>
               <td>
-                {% if b.status == 'active' %}
-                  <a href="{% url 'bookings:cancel' b.id %}" class="btn btn-danger btn-sm" data-confirm="Отменить бронирование #{{ b.id }}?">
-                    Отменить
-                  </a>
+                {% if b.status == 'reserved' or b.status == 'active' %}
+                  <form method="post" action="{% url 'bookings:cancel' b.id %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Отменить бронирование #{{ b.id }}?">
+                      Отменить
+                    </button>
+                  </form>
                 {% else %}
                   <span style="color: var(--text-light); font-size: 0.85rem;">—</span>
                 {% endif %}

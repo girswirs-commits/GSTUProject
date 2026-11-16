@@ -89,7 +89,10 @@
               <span class="badge badge-user">Студент</span>
             {% endif %}
           </span>
-          <a href="{% url 'accounts:logout' %}" class="btn btn-secondary btn-sm" onclick="window.location.replace(this.href); return false;">Выйти</a>
+          <form method="post" action="{% url 'accounts:logout' %}" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm">Выйти</button>
+          </form>
         {% else %}
           <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary btn-sm">Войти</a>
         {% endif %}

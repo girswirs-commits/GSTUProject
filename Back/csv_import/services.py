@@ -25,7 +25,7 @@ def import_users_from_csv(csv_file):
             matches_by_email = {}
             locked = User.objects.annotate(import_email=Lower('email')).filter(
                 import_email__in=[row['email'] for row in rows],
-            ).select_related('profile').select_for_update(of=('self',)).order_by('pk')
+            ).select_for_update().order_by('pk')
             for user in locked:
                 matches_by_email.setdefault(user.email.lower(), []).append(user)
             for row in rows:
@@ -41,9 +41,7 @@ def import_users_from_csv(csv_file):
                 if created:
                     user = User.objects.create_user(email=row['email'], username=f'csv_{uuid4()}')
                 profile = user.profile
-                changed = created or (user.first_name, user.last_name, profile.group_name or '') != (
-                    row['first_name'], row['last_name'], row['group_name'],
-                )
+                changed = created or (profile.group_name or '') != (row.get('group_name') or '')
                 user.first_name, user.last_name = row['first_name'], row['last_name']
                 if user.has_usable_password():
                     user.set_unusable_password()

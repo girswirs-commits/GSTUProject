@@ -103,19 +103,17 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         except (KeyError, ValueError, TypeError, AttributeError):
             raise SuspiciousOperation('В OIDC claims отсутствует корректный UUID sub.')
 
-        # 1. Поиск по keycloak_id
-        user = self.UserModel.objects.filter(keycloak_id=subject).first()
-        if user:
-            return [user]
+        # 1. Поиск строго по keycloak_id (UUID)
+        qs = self.UserModel.objects.filter(keycloak_id=subject)
+        if qs.exists():
+            return qs
 
-        # 2. Поиск по email
+        # 2. Если по keycloak_id не найден, проверяем email среди пользователей без UUID
         email = claims.get('email', '').strip().lower()
         if email:
-            user = self.UserModel.objects.filter(email__iexact=email).first()
-            if user:
-                return [user]
+            return self.UserModel.objects.filter(email__iexact=email, keycloak_id__isnull=True)
 
-        return []
+        return self.UserModel.objects.none()
 
     def _extract_roles(self, claims):
         roles = []
@@ -144,11 +142,21 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
     @transaction.atomic
     def _sync_user_data(self, user, claims):
         subject = str(UUID(claims['sub']))
+        if user.keycloak_id and user.keycloak_id != subject:
+            raise SuspiciousOperation('UUID не совпадает с привязкой пользователя.')
+
         email = claims.get('email', '').strip().lower()
+        if not email or self.UserModel.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            raise SuspiciousOperation('Email недоступен для этого UUID.')
+
         if email and user.email != email:
             user.email = email
+            user.save(update_fields=['email'])
 
-        user.keycloak_id = subject
+        if user.keycloak_id != subject:
+            user.keycloak_id = subject
+            user.save(update_fields=['keycloak_id'])
+
         roles = self._extract_roles(claims)
         role = application_role(roles)
         apply_role(user, role)
@@ -162,11 +170,13 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         subject_raw = claims['sub']
         subject = str(UUID(subject_raw))
         email = claims.get('email', '').strip().lower()
-        if not email:
-            raise SuspiciousOperation('В OIDC claims отсутствует email.')
+        if not email or self.UserModel.objects.filter(email__iexact=email).exists():
+            return None
 
         roles = self._extract_roles(claims)
         role = application_role(roles)
+        if not role:
+            return None
         group_name = claims.get('group_name') or claims.get('group') or claims.get('department')
 
         user = self.UserModel.objects.create(
@@ -185,4 +195,4 @@ class KeycloakOIDCAuthenticationBackend(OIDCAuthenticationBackend):
         except IntegrityError as exc:
             raise SuspiciousOperation('Конфликт данных при обновлении пользователя.') from exc
         logger.info(f"Обновлены данные пользователя из Keycloak: {user.email}")
-        return user
+        return user if application_role(self._extract_roles(claims)) else None

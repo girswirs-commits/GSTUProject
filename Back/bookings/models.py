@@ -94,9 +94,25 @@ class LoanJournal(models.Model):
     def start_date(self):
         return self.start_time.date() if self.start_time else None
 
+    @start_date.setter
+    def start_date(self, value):
+        from datetime import datetime, time
+        from django.utils import timezone
+        if value:
+            dt = datetime.combine(value, time.min) if hasattr(value, 'year') and not hasattr(value, 'hour') else value
+            self.start_time = timezone.make_aware(dt) if timezone.is_naive(dt) else dt
+
     @property
     def end_date(self):
         return self.due_time.date() if self.due_time else None
+
+    @end_date.setter
+    def end_date(self, value):
+        from datetime import datetime, time
+        from django.utils import timezone
+        if value:
+            dt = datetime.combine(value, time.max.replace(microsecond=0)) if hasattr(value, 'year') and not hasattr(value, 'hour') else value
+            self.due_time = timezone.make_aware(dt) if timezone.is_naive(dt) else dt
 
     def clean(self):
         """
@@ -188,14 +204,6 @@ class LoanJournal(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         super().save(*args, **kwargs)
-
-    @property
-    def start_date(self):
-        return self.start_time.date() if self.start_time else None
-
-    @property
-    def end_date(self):
-        return self.due_time.date() if self.due_time else None
 
 
 # Алиас для обратной совместимости

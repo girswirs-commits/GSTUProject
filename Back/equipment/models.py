@@ -30,6 +30,10 @@ class Category(models.Model):
     def slug(self):
         return str(self.id)
 
+    @slug.setter
+    def slug(self, value):
+        pass
+
 
 class Equipment(models.Model):
     """
@@ -91,6 +95,10 @@ class Equipment(models.Model):
     @property
     def inventory_number(self):
         return self.serial_num
+
+    @inventory_number.setter
+    def inventory_number(self, value):
+        self.serial_num = value
 
     @property
     def description(self):
@@ -184,6 +192,7 @@ class EquipmentRequest(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
+        db_column='resolved_by',
         related_name='resolved_requests',
         verbose_name='Администратор, закрывший заявку'
     )

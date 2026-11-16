@@ -21,10 +21,10 @@
     <label for="status-filter" class="form-label" style="margin-bottom: 0;">Статус:</label>
     <select name="status" id="status-filter" class="form-select" onchange="this.form.submit()">
       <option value="">Все статусы</option>
-      <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Активно (ожидает получения)</option>
+      <option value="reserved" {% if selected_status == 'reserved' or selected_status == 'active' %}selected{% endif %}>Забронировано (ожидает получения)</option>
       <option value="issued" {% if selected_status == 'issued' %}selected{% endif %}>Выдано на руки</option>
       <option value="returned" {% if selected_status == 'returned' %}selected{% endif %}>Возвращено</option>
-      <option value="expired" {% if selected_status == 'expired' %}selected{% endif %}>Просрочено (неявка)</option>
+      <option value="overdue" {% if selected_status == 'overdue' or selected_status == 'expired' %}selected{% endif %}>Просрочено</option>
       <option value="cancelled" {% if selected_status == 'cancelled' %}selected{% endif %}>Отменено</option>
     </select>
   </div>
@@ -56,12 +56,21 @@
             <tr>
               <td>{{ b.id }}</td>
               <td>
-                <a href="{% url 'equipment:detail' b.equipment.id %}" style="font-weight: 600; text-decoration: none; color: var(--text-main);">
-                  {{ b.equipment.name }}
-                </a>
-                <span style="display: block; font-size: 0.8rem; font-family: monospace; color: var(--text-muted);">
-                  #{{ b.equipment.inventory_number }}
-                </span>
+                {% if b.equipment %}
+                  <a href="{% url 'equipment:detail' b.equipment.id %}" style="font-weight: 600; text-decoration: none; color: var(--text-main);">
+                    {{ b.equipment.name }}
+                  </a>
+                  <span style="display: block; font-size: 0.8rem; font-family: monospace; color: var(--text-muted);">
+                    #{{ b.equipment.inventory_number }}
+                  </span>
+                {% elif b.inventory_batch %}
+                  <strong>{{ b.inventory_batch.name }}</strong>
+                  <span style="display: block; font-size: 0.8rem; color: var(--text-muted);">
+                    Партия методичек ({{ b.quantity }} шт.)
+                  </span>
+                {% else %}
+                  <span style="color: var(--text-muted);">Предмет</span>
+                {% endif %}
               </td>
               <td>
                 {{ b.user.get_full_name|default:b.user.email }}
@@ -81,17 +90,27 @@
               <td style="color: var(--text-muted); font-size: 0.85rem;">{{ b.created_at|date:"d.m.Y H:i" }}</td>
               <td>
                 <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-                  {% if b.status == 'active' %}
-                    <a href="{% url 'bookings:action' b.id 'issue' %}" class="btn btn-success btn-sm" data-confirm="Выдать оборудование #{{ b.equipment.inventory_number }} пользователю {{ b.user.email }}?">
-                      Выдать на руки
-                    </a>
-                    <a href="{% url 'bookings:cancel' b.id %}?from_admin=1" class="btn btn-danger btn-sm" data-confirm="Аннулировать бронирование #{{ b.id }}?">
-                      Отменить
-                    </a>
-                  {% elif b.status == 'issued' %}
-                    <a href="{% url 'bookings:action' b.id 'return' %}" class="btn btn-primary btn-sm" data-confirm="Подтвердить возврат оборудования #{{ b.equipment.inventory_number }} в лабораторию?">
-                      Принять возврат
-                    </a>
+                  {% if b.status == 'reserved' or b.status == 'active' %}
+                    <form method="post" action="{% url 'bookings:action' b.id 'issue' %}" style="display:inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-success btn-sm" data-confirm="Выдать оборудование #{{ b.equipment.inventory_number }} пользователю {{ b.user.email }}?">
+                        Выдать на руки
+                      </button>
+                    </form>
+                    <form method="post" action="{% url 'bookings:cancel' b.id %}" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="from_admin" value="1">
+                      <button type="submit" class="btn btn-danger btn-sm" data-confirm="Аннулировать бронирование #{{ b.id }}?">
+                        Отменить
+                      </button>
+                    </form>
+                  {% elif b.status == 'issued' or b.status == 'overdue' %}
+                    <form method="post" action="{% url 'bookings:action' b.id 'return' %}" style="display:inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-primary btn-sm" data-confirm="Подтвердить возврат оборудования в лабораторию?">
+                        {% if b.status == 'overdue' %}Принять возврат (просрочено){% else %}Принять возврат{% endif %}
+                      </button>
+                    </form>
                   {% else %}
                     <span style="color: var(--text-light); font-size: 0.85rem;">Завершено</span>
                   {% endif %}

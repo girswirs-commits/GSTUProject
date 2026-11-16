@@ -139,6 +139,8 @@ def bookings_collection(request):
                 loan.inventory_batch.save(update_fields=['available_quantity'])
 
             loan.save()
+            if loan.equipment_id:
+                Equipment.objects.filter(pk=loan.equipment_id).update(status='reserved')
 
             item_title = loan.equipment.name if loan.equipment else loan.inventory_batch.name
             return JsonResponse({
@@ -188,6 +190,13 @@ def cancel_booking(request, pk):
 
         loan.status = 'cancelled'
         loan.save(update_fields=['status'])
+        if loan.equipment_id:
+            has_other = LoanJournal.objects.filter(
+                equipment_id=loan.equipment_id,
+                status__in=['reserved', 'issued', 'overdue']
+            ).exclude(pk=pk).exists()
+            if not has_other:
+                Equipment.objects.filter(pk=loan.equipment_id).update(status='available')
 
         # Если это была партия методичек — возвращаем количество
         if loan.inventory_batch:

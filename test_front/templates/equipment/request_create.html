@@ -23,17 +23,42 @@
     <form method="post">
       {% csrf_token %}
 
+      {% if form.errors %}
+        <div class="alert alert-error" style="margin-bottom: 1.5rem;">
+          <ul style="margin: 0; padding-left: 1.25rem;">
+            {% for field, errors in form.errors.items %}
+              {% for error in errors %}
+                <li>{% if field != '__all__' %}<strong>{{ field }}:</strong> {% endif %}{{ error }}</li>
+              {% endfor %}
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
       <div class="form-group">
         <label for="{{ form.request_type.id_for_label }}" class="form-label">{{ form.request_type.label }}</label>
         {{ form.request_type }}
+        {% if form.request_type.errors %}
+          <div class="form-help text-danger">{{ form.request_type.errors.0 }}</div>
+        {% endif %}
       </div>
 
-      <div class="form-group">
-        <label for="{{ form.title.id_for_label }}" class="form-label">{{ form.title.label }}</label>
-        {{ form.title }}
-        {% if form.title.errors %}
-          <div class="form-help text-danger">{{ form.title.errors.0 }}</div>
+      <div class="form-group" id="equipment-field-group">
+        <label for="{{ form.equipment.id_for_label }}" class="form-label">{{ form.equipment.label }}</label>
+        {{ form.equipment }}
+        {% if form.equipment.errors %}
+          <div class="form-help text-danger">{{ form.equipment.errors.0 }}</div>
         {% endif %}
+        <div class="form-help text-muted">Выберите неисправную единицу оборудования для ремонта.</div>
+      </div>
+
+      <div class="form-group" id="new-item-field-group" style="display: none;">
+        <label for="{{ form.requested_item_name.id_for_label }}" class="form-label">{{ form.requested_item_name.label }}</label>
+        {{ form.requested_item_name }}
+        {% if form.requested_item_name.errors %}
+          <div class="form-help text-danger">{{ form.requested_item_name.errors.0 }}</div>
+        {% endif %}
+        <div class="form-help text-muted">Укажите модель или тип оборудования, необходимого для учебного процесса.</div>
       </div>
 
       <div class="form-group">
@@ -51,4 +76,28 @@
     </form>
   </div>
 </div>
+
+<script>
+  (function() {
+    var select = document.getElementById('{{ form.request_type.id_for_label }}');
+    var eqGroup = document.getElementById('equipment-field-group');
+    var newGroup = document.getElementById('new-item-field-group');
+
+    function updateVisibility() {
+      if (!select) return;
+      if (select.value === 'new') {
+        eqGroup.style.display = 'none';
+        newGroup.style.display = 'block';
+      } else {
+        eqGroup.style.display = 'block';
+        newGroup.style.display = 'none';
+      }
+    }
+
+    if (select) {
+      select.addEventListener('change', updateVisibility);
+      updateVisibility();
+    }
+  })();
+</script>
 {% endblock %}

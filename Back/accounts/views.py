@@ -64,8 +64,7 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
         except SuspiciousOperation as exc:
             logger.warning('Некорректное состояние OIDC сессии или повторный вход: %s', exc)
             logout(request)
-            messages.warning(request, 'Сессия входа истекла или страница была обновлена. Пожалуйста, выполните вход заново.')
-            return redirect('accounts:login')
+            return HttpResponse('Некорректное состояние сессии входа. Повторите вход.', status=400)
         except Exception as exc:
             logger.exception('Непредвиденная ошибка при обработке OIDC callback: %s', exc)
             logout(request)
