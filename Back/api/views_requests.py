@@ -45,6 +45,7 @@ def requests_collection(request):
                 'equipment_serial': req.equipment.serial_num if req.equipment else None,
                 'requested_item_name': req.requested_item_name,
                 'title': req.title,
+                'user_id': str(req.user_id),
                 'user_email': req.user.email,
                 'user_group': req.user.group_name,
                 'description': req.description,

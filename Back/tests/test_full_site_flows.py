@@ -59,10 +59,14 @@ class FullSiteFlowsTests(TestCase):
         pk = response.json()['request']['id']
         other = get_user_model().objects.create_user(email='other@example.test')
         create_request(actor=other, request_type='new', requested_item_name='Осциллограф', description='Для занятий')
-        self.assertEqual(len(self.client.get('/api/requests/').json()), 1)
+        own_requests = self.client.get('/api/requests/').json()
+        self.assertEqual(len(own_requests), 1)
+        self.assertEqual(own_requests[0]['user_id'], str(self.user.pk))
         self.assertEqual(self.post(f'/api/requests/{pk}/resolve/', {'status': 'approved'}).status_code, 403)
         login(self.client, self.admin)
-        self.assertEqual(len(self.client.get('/api/requests/').json()), 2)
+        all_requests = self.client.get('/api/requests/').json()
+        self.assertEqual(len(all_requests), 2)
+        self.assertEqual({item['user_id'] for item in all_requests}, {str(self.user.pk), str(other.pk)})
         for state in ('approved', 'in_progress', 'completed'):
             self.assertEqual(self.post(f'/api/requests/{pk}/resolve/', {'status': state, 'admin_comment': 'Обработано'}).status_code, 200)
             self.eq.refresh_from_db()
