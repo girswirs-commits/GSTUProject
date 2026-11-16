@@ -609,3 +609,30 @@ Keycloak внутри импорта нет. Изменение имени та�
 `GET /api/manage/users/sync-jobs/` возвращает последние 100 заданий:
 `[{id,user:{id,email},state,attempts,last_error,next_retry,updated_at}]`.
 Временный пароль выдаётся отдельной командой `set_initial_password`.
+
+## Фотографии и PDF оборудования
+
+Публичные GET возвращают массив метаданных. Изменения доступны только `admin`
+с действующей сессией и CSRF. Загрузка использует multipart/form-data и поле `file`.
+Ошибки возвращаются как JSON с кодами 400/401/403/404/405/503.
+
+| Метод | Путь | Результат |
+| --- | --- | --- |
+| GET / POST | `/api/equipment/{id}/images/` | Массив / созданное фото, 201 |
+| DELETE | `/api/equipment/{id}/images/{image_id}/` | Удаление, 204 |
+| POST | `/api/equipment/{id}/images/{image_id}/main/` | Основное фото, 200 |
+| POST | `/api/equipment/{id}/images/order/` | JSON `{image_ids:[...]}` со всеми ID в нужном порядке, массив 200 |
+| GET / POST | `/api/equipment/{id}/documents/` | Массив / созданный документ, 201 |
+| DELETE | `/api/equipment/{id}/documents/{document_id}/` | Удаление, 204 |
+
+Фото: `{id,equipment_id,image_url,caption,order_num,file_size,content_type,is_main}`.
+Дополнительное поле загрузки `caption`. JPEG/PNG/WebP до 5 МиБ проверяются декодером.
+Первое фото становится основным. После удаления основного выбирается следующее.
+
+Документ: `{id,equipment_id,title,file_url,file_size,content_type}`.
+Дополнительное поле загрузки `title`. Принимается PDF до 20 МиБ с читаемой структурой,
+не менее одной страницы и без шифрования.
+
+`image_url` и `file_url` подписаны на один час. Для обновления ссылки повторите GET.
+Bucket закрытый; постоянные ключи доступа и внутренние object keys клиенту не выдаются.
+Каталог оборудования включает `main_image_url`, `images` и `documents`.

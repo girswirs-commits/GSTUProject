@@ -1,139 +1,80 @@
-# Проверки
+# Проверки приложения и стенда
 
-## Чистая сборка и тесты
+## Модульные проверки на PostgreSQL
 
-Проверки используют отдельный Compose project и свой volume без опубликованных
-портов. Не запускайте их на рабочей БД. Версии Python-зависимостей полностью
-зафиксированы в Back/requirements.txt; исходные ограничения - requirements.in.
-
-Linux:
-
-```bash
-export CHECK_DB_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-export CHECK_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(48))')
-docker compose -p gstu-check -f compose.check.yaml run --build --rm checks
-```
-
-Windows PowerShell:
-
-```powershell
-$env:CHECK_DB_PASSWORD = py -3 -c "import secrets; print(secrets.token_hex(32))"
-$env:CHECK_SECRET_KEY = py -3 -c "import secrets; print(secrets.token_hex(48))"
-docker compose -p gstu-check -f compose.check.yaml run --build --rm checks
-```
-
-Ожидается: pip check без ошибок, manage.py check без замечаний, миграции OK,
-makemigrations --check --dry-run сообщает No changes detected, тесты OK.
-Для нового пустого volume выберите другое -p. Для повторного запуска текущего
-project сохраните те же CHECK_* в терминале. Остановка сохраняет данные:
+Создайте отдельный файл с `CHECK_DB_PASSWORD`, `CHECK_SECRET_KEY` и уникальным
+`CHECK_IMAGE` (например, `gstu-check-local:latest`). Значения паролей и секретов
+генерируются случайно и не добавляются в Git. Файл содержит обычные строки KEY=VALUE.
 
 ```text
-docker compose -p gstu-check -f compose.check.yaml down
+docker compose --env-file .env.tests -p gstu-check-local -f compose.check.yaml run --build --rm checks
+docker compose --env-file .env.tests -p gstu-check-local -f compose.check.yaml down
 ```
 
-## Что проверяют тесты
+`run` ждёт успешного завершения Liquibase и возвращает код завершения tests.
+`--abort-on-container-exit` здесь не подходит: Liquibase завершается раньше checks,
+поэтому Compose может остановить тесты до результата. После проверки `down`
+останавливает изолированную тестовую БД, сохраняя её том.
+Создаются отдельные project/volume. Выполняются Liquibase clean/repeat, pip check,
+Django check, служебные migrations и тесты. Бизнес-таблицы unmanaged создаются в
+тестовой PostgreSQL тем же упорядоченным SQL через LiquibaseSchemaRunner.
+Тестовая роль может создавать отдельную test_* базу; production gstu_app такого права не имеет.
 
-- Открытые и закрытые маршруты, сессии и PostgreSQL ExclusionConstraint.
-- Уникальность UUID, пустые/невалидные/повторные старые UUID до смены типа.
-- Новый sub с прежним email не получает старый профиль; смена email сохраняет ID.
-- Отзыв staff/superuser/permissions, отсутствие административного email-исключения.
-- Подпись RSA, алгоритм, issuer, audience, azp, exp, iat, nonce и UUID sub.
-- state и PKCE verifier в сессии, replay callback, sub userinfo и сетевой сбой.
-- Безопасный next, отказ локального пароля, SSO админки, POST/CSRF logout.
-- Просроченный GET подтверждает вход, POST со старыми полномочиями отклоняется.
-- GET не отменяет/выдаёт/возвращает бронь, чужие действия закрыты.
-- CSV без паролей, лимиты, неполные строки и дубликаты, невозможность изменить admin.
-- Атомарность User + outbox, сетевые повторы, остановка при неизвестном результате
-  создания, явная ручная привязка и продолжение без дубля.
-- Временный пароль не попадает в User/outbox, повтор CSV не сбрасывает пароль.
-- Worker пропускает пользователя, заблокированного другим процессом PostgreSQL.
-- Перенос User/Profile через fixture сохраняет PK и UUID.
+Покрытие включает:
 
-HTML-страницы используют session authentication. Без входа они перенаправляют
-на login; Bearer API и отдельного frontend-приложения здесь нет.
+- UUID-привязку и отказ автоматического присвоения аккаунта по email;
+- подпись, issuer/audience/nonce/срок JWT, сессии, отзыв ролей и CSRF;
+- CSV, повторный импорт, durable очередь и ручные конфликты;
+- бронирование, выдачу/возврат, отмену после блокировки и журнал событий;
+- конкурентный лимит пользователя, единственную физическую выдачу и остатки партий;
+- заявки, локальные даты, сохранение истории и разграничение доступа;
+- метаданные медиа, валидацию файлов, ошибки хранилища и права.
 
-## Полный демонстрационный сценарий
+`--keepdb` допускается только при совпадении fingerprint SQL-схемы. После изменения
+SQL тестовую базу нужно пересоздать. Автоматическое удаление или изменение боевой БД
+тестовый runner не выполняет.
 
-На новом изолированном project выполните команды из раздела README
-«Сквозная проверка на новом стенде». Скрипт scripts/smoke_demo.py выполняет
-реальный Code + PKCE через HTML-формы Keycloak и callback работающего Django.
-Он проверяет:
+## Полный HTTP-сценарий
 
-| Действие | Результат |
-| --- | --- |
-| Все компоненты и /health/ | Сервисы работают, web видит БД |
-| Доступ между схемами от ролей приложений | Запрещён в обе стороны |
-| Изменение realm через gstu-provisioner | 403 |
-| Первый вход admin по email | Обязательная смена пароля, доступ к Django admin |
-| Статика под Gunicorn | CSS доступен через WhiteNoise |
-| Загрузка CSV через браузерную форму | Созданы задания, worker завершает их |
-| Повтор импорта | Прежние UUID и локальные ID, нет дублей |
-| Вход обычного пользователя | Смена временного пароля, CSV/admin недоступны |
-| Бронь, выдача, возврат и отмена | Работают через POST + CSRF |
-| Чужая бронь, действия обычного пользователя | 404/403, данные не меняются |
-| Изменение email в Keycloak | Прежние sub, User.id и история |
-| Отзыв роли admin | После входа staff и административный доступ сняты |
-| Выключение Keycloak во время импорта | Задание сохранено и продолжено после восстановления |
-| Logout | Django и Keycloak снова требуют вход |
-| Полный down/up с --restart | ID, UUID, каталог и брони сохраняются |
-| Scheduler | Зарегистрированы две задачи, web не запускает таймеры |
-
-Скрипт оставляет созданные тестовые записи в тестовом volume. Существующий
-обычный стенд для этих проверок не используйте. Пароли и токены не выводятся.
-Для повторного прогона изолированного gstu-demo-verify-* поддерживается
---reset-demo-admin. Во время сценария сохраняйте тот же env-файл.
-
-## Служебный клиент и явная привязка
-
-gstu-app обслуживает вход человека, gstu-provisioner - только client_credentials.
-У служебного клиента manage-users, query-users и view-realm; права менять realm
-не выдаются. Master username/password в Django не используются.
-Первый admin должен существовать в Keycloak с ролью admin:
+Запускается только в отдельном project `gstu-demo-verify-*`:
 
 ```text
-docker compose exec web python manage.py bootstrap_admin
-docker compose exec web python manage.py bootstrap_admin --apply
+python3 scripts/init_env.py --output .env.check --web-port 18040 --keycloak-port 18120 --project-name gstu-demo-verify-local
+docker compose --env-file .env.check up -d --build --wait --wait-timeout 300
+python3 scripts/smoke_demo.py --env-file .env.check --restart
 ```
 
-Без --apply выводится только план. Для существующего пользователя без UUID
-проверьте email, UUID и роль в Keycloak и укажите UUID явно:
+На Windows используется `py -3`. Скрипт проверяет реальные PostgreSQL, Keycloak,
+Django API, nginx и S3. Создаёт пользователей и брони, выполняет вход со сменой
+временного пароля, импорт, выдачу/возврат, ограничения, журнал, загрузку фото/PDF,
+изменение email, отзыв admin, отказ Keycloak и восстановление worker.
+С `--restart` выполняется down/up без удаления томов и сверяется сохранность данных/файлов.
+Пароли и токены в вывод не включаются. Ожидается `complete demonstration passed`.
+
+Повторный прогон меняет тестовые данные. Для воспроизводимой проверки лучше
+новое окружение; сброс первого пароля admin допускается флагом `--reset-demo-admin`
+только в изолированном тестовом project.
+
+## Проверки клиента
 
 ```text
-docker compose exec web python manage.py bind_keycloak_user --email person@example.test --sub UUID
-docker compose exec web python manage.py bind_keycloak_user --email person@example.test --sub UUID --apply
+node --test front/PROJEKT_FRONT_ani_final/tests/api.test.mjs
 ```
 
-Проверяются UUID, email, активность и роль через Admin API. Уже занятый UUID
-или существующая другая привязка отклоняются. Команда сохраняет локальный User.id.
-При конфликте неизвестного создания через CSV сначала назначьте в Keycloak роль
-user, если создание успело завершиться до назначения роли. Затем выполните
-явную привязку и process_sync_jobs --once --retry-failed.
+Дополнительный сценарий поведения интерфейса описан в
+[front/PROJEKT_FRONT_ani_final/tests/README.md](../front/PROJEKT_FRONT_ani_final/tests/README.md).
+Он использует управляемые ответы API и дополняет реальную проверку общего стенда.
+При приёмке общего стенда нужно также открыть настоящий интерфейс и выполнить
+действия под user/admin, проверить сообщения об ошибках, журналы, файлы и мобильную ширину.
 
-## Проверка OIDC
+## Явная привязка учётной записи
 
-Для закреплённой mozilla-django-oidc 5.0.2 приложение дополняет библиотеку
-проверками внешнего issuer и audience gstu-app. Допускается только RS256,
-обязательны exp/iat/sub/nonce. Для нескольких audience нужен azp=gstu-app.
-sub userinfo должен совпасть с проверенным ID token, роли берутся из ID token.
-Сетевого fallback на неподтверждённые данные нет. TLS verify включён, timeout 10 с.
+После ручной сверки UUID, email, активности и роли в Keycloak:
 
-Ошибка подписи/claims/state и отказ token endpoint дают 400. Сетевая недоступность
-даёт 503 и закрывает локальную сессию. Открытые сессии подтверждают полномочия
-каждые 5 минут и до истечения ID token; push-logout не реализован.
+```text
+docker compose exec web python manage.py bind_keycloak_user --email ivan@example.test --sub UUID_ИЗ_KEYCLOAK
+docker compose exec web python manage.py bind_keycloak_user --email ivan@example.test --sub UUID_ИЗ_KEYCLOAK --apply
+```
 
-## Результаты проверки
-
-14 ноября 2026 года, Linux, Docker Engine 28.5.0 и Compose 5.6.1:
-
-- Python 3.12, Django 6.1.3, полный закреплённый набор зависимостей, WhiteNoise 6.12.0.
-- PostgreSQL 17.11 и Keycloak 26.8.1, новая БД и новый изолированный volume.
-- Чистая сборка, миграции от ограниченной роли gstu_app, pip check, check,
-  makemigrations --check --dry-run и 61 тест прошли.
-- Полный HTTP-сценарий с CSV, бронированием, отказом Keycloak и сохранностью
-  данных после down/up прошёл на изолированном project.
-- Генератор окружения не перезаписывает существующий файл; на Linux права 0600.
-
-Команды PowerShell и ASCII-имена скриптов подготовлены для Windows. Нативный
-запуск Windows в этой среде не выполнялся. Shell-скрипты исполняются внутри
-Linux-контейнеров, .gitattributes фиксирует LF. Сам smoke использует только
-стандартную библиотеку Python и Docker CLI.
+Без `--apply` команда показывает план. Существующую связь с другим UUID не заменяет.
+Начальный admin подготавливается setup через `bootstrap_admin --apply`.

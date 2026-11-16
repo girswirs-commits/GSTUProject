@@ -1,44 +1,23 @@
-# Полный локальный стенд
+# Развёртывание полного локального стенда
 
-Инструкция для чистого запуска. Если уже есть пользователи и брони старого
-стенда, сначала прочитайте [порядок переноса](migration.md).
+## 1. Подготовить компьютер и исходники
 
-## 1. Подготовить компьютер и файлы
+Нужны Docker с Compose v2.20+ и Python 3.10+. На Windows используйте Docker Desktop,
+WSL 2 и Linux containers; на Linux запущенный Docker Engine. Проверьте:
 
-Нужны Docker с Compose v2.20+ и Python 3.10+. На Windows используйте Docker
-Desktop с WSL 2 и Linux containers. Python нужен только для генерации окружения
-и smoke-проверки; Django и его зависимости устанавливаются в образ.
-
-Если получен GSTUProject-demo.zip, распакуйте его.
-
-Windows PowerShell:
-
-```powershell
-Expand-Archive -LiteralPath .\GSTUProject-demo.zip -DestinationPath .
-Set-Location .\GSTUProject
+```text
 docker version
 docker compose version
-py -3 --version
 ```
 
-Linux:
-
-```bash
-python3 -m zipfile -e GSTUProject-demo.zip .
-cd GSTUProject
-docker version
-docker compose version
-python3 --version
-```
-
-При работе через Git вместо ZIP перейдите в уже полученный каталог GSTUProject.
-В docker version должны отображаться Client и Server. В корне должны находиться
-docker-compose.yml, .env.example, Back, Front, keycloak, init-scripts и scripts.
-На Windows при отсутствии py используйте python и проверьте его версию.
+`docker version` должен показывать Server. Распакуйте ZIP в отдельную папку или
+клонируйте репозиторий. Откройте PowerShell/терминал в корне проекта, где находятся
+`docker-compose.yml`, `Back`, `front` и `liquibase_migration`. При распаковке ZIP
+может потребоваться перейти на один уровень глубже, в папку `GSTUProject`.
 
 ## 2. Создать настройки
 
-Windows:
+Windows PowerShell:
 
 ```powershell
 py -3 scripts/init_env.py
@@ -50,25 +29,22 @@ Linux:
 python3 scripts/init_env.py
 ```
 
-Появится .env с независимыми случайными секретами. Если файл уже существует,
-генератор сообщит о пропуске и завершится успешно (код 0), сохранив файл без изменений.
-Откройте .env локально в редакторе. При необходимости до первого
-запуска измените APP_ADMIN_EMAIL. Секреты и .env не добавляйте в Git.
+Появится `.env` со случайными секретами БД, Keycloak и S3. Если файл существует,
+генератор сообщит о пропуске и завершится успешно, сохранив его без изменений.
+Секреты не выводятся. Не добавляйте `.env` в Git.
 
-По умолчанию Django использует порт 8000, Keycloak - 8080. Если они заняты,
-создайте другое окружение сразу с нужными портами:
+Перед первым запуском можно изменить `APP_ADMIN_EMAIL`. По умолчанию frontend
+работает на 8000, Keycloak на 8080. Для других портов создайте новое окружение:
 
 ```text
 python3 scripts/init_env.py --output .env.demo --web-port 8001 --keycloak-port 8081 --project-name gstu-demo-2
 ```
 
-На Windows замените python3 на py -3. Далее для такого окружения добавляйте
---env-file .env.demo после docker compose. APP_ORIGIN и KEYCLOAK_SERVER_URL
-должны совпадать с портами и не содержать пути или завершающего слеша.
+На Windows используйте `py -3`. Далее во всех командах добавляйте
+`--env-file .env.demo`, например `docker compose --env-file .env.demo ps --all`.
+Изменять настройки действующей базы простым редактированием секретов нельзя.
 
 ## 3. Собрать и запустить все компоненты
-
-Команды одинаковы для PowerShell и Bash:
 
 ```text
 docker compose config --quiet
@@ -76,127 +52,125 @@ docker compose up -d --build --wait --wait-timeout 300
 docker compose ps --all
 ```
 
-Первая сборка скачивает образы и Python-зависимости. Последовательность запуска:
+Первая сборка скачивает образы и зависимости. PostgreSQL и Keycloak подготавливают
+свои данные, Liquibase создаёт бизнес-схему, storage-init готовит S3-бакет,
+setup применяет служебные Django migrations, добавляет демонстрационные приборы
+и партии, связывает первого администратора. Эти этапы выполняются автоматически.
+Отдельно запускать SQL вручную или поднимать Compose из папки миграций не нужно.
+
+Ожидаемый результат:
+
+- db, keycloak, minio, web и frontend работают и healthy;
+- worker и scheduler запущены;
+- liquibase, storage-init и setup завершены с кодом 0.
+
+При ошибке смотрите конкретный сервис:
 
 ```text
-PostgreSQL -> Keycloak -> setup (миграции, каталог, admin) -> web + worker + scheduler
+docker compose logs --tail 80 liquibase setup
+docker compose logs --tail 80 frontend web
+docker compose logs --tail 80 storage-init minio
 ```
 
-Ожидается:
+Не публикуйте полный `.env` или вывод `docker compose config`: они содержат секреты.
 
-| Сервис | Результат |
-| --- | --- |
-| db | healthy, одна БД gstu со схемами app и keycloak |
-| keycloak | healthy, realm gstu импортирован |
-| setup | exited (0), миграции и начальная привязка выполнены |
-| web | healthy, Gunicorn принимает запросы |
-| worker | работает и обрабатывает задания CSV |
-| scheduler | работает, ночные задачи зарегистрированы |
+## 4. Открыть приложение и войти
 
-Отдельный контейнер Front не нужен: Django использует Front/templates и статику
-внутри того же образа. База наружу не публикуется. Все пользовательские порты
-привязаны к 127.0.0.1.
+1. Откройте http://localhost:8000/ - каталог доступен без входа.
+2. http://localhost:8000/health/ должен вернуть `{"status":"ok"}`.
+3. Нажмите вход через Keycloak или откройте http://localhost:8000/accounts/login/.
+4. Введите `APP_ADMIN_EMAIL` и первый `APP_ADMIN_PASSWORD` из своего `.env`.
+5. Установите новый пароль по запросу Keycloak. Дальше используйте новый пароль.
+6. Откройте http://localhost:8000/admin.html - кабинет администратора приложения.
+7. http://localhost:8000/admin/ - отдельная служебная Django admin с тем же SSO.
 
-## 4. Проверить сайт и первый вход
-
-1. Откройте http://localhost:8000/health/. Ожидается `{"status": "ok"}`.
-2. Откройте http://localhost:8000/equipment/. Без входа доступен каталог из 9 примеров.
-3. Откройте http://localhost:8000/accounts/login/ и нажмите вход через Keycloak.
-4. Введите APP_ADMIN_EMAIL и APP_ADMIN_PASSWORD из .env.
-5. Установите новый пароль по запросу Keycloak. Он заменит временный пароль.
-6. Откройте http://localhost:8000/admin/ и http://localhost:8000/csv-import/upload/.
-   Оба раздела используют эту же Django session, повторный локальный пароль не нужен.
-
-При других портах используйте адреса из APP_ORIGIN и KEYCLOAK_SERVER_URL.
-Открывайте сайт именно через localhost: redirect URI задан точно.
-
-Техническая консоль Keycloak: http://localhost:8080/admin/.
-Используйте KC_BOOTSTRAP_ADMIN_USERNAME и KC_BOOTSTRAP_ADMIN_PASSWORD,
-затем выберите realm gstu. Это отдельная учётка, не admin приложения.
-APP_ADMIN_PASSWORD после смены при входе больше не является действующим паролем.
-Перезапуск не возвращает временный пароль.
+При других портах используйте адреса из `APP_ORIGIN` и `KEYCLOAK_SERVER_URL`.
+Входите через localhost, чтобы адрес callback совпал с настройками клиента.
+Техническая Keycloak Console находится на http://localhost:8080/admin/:
+для неё используются `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`, затем realm `gstu`.
+Это другие реквизиты, не логин администратора приложения.
 
 ## 5. Добавить обычного пользователя
 
-1. Под admin откройте страницу CSV и загрузите users_sample.csv или свой файл.
-2. Формат: email,first_name,last_name,role,group_name. Роль user, group_name необязателен.
-3. Обновите страницу: задание должно перейти из «Ожидает» в «Синхронизирован».
-4. В терминале оператора выдайте первый пароль:
+1. В кабинете администратора выберите импорт пользователей и загрузите CSV
+   формата `users_sample.csv`: email, first_name, last_name, role, group_name.
+2. Разрешённая роль импорта - `user`. Пароли в CSV не включаются.
+3. Проверьте очередь: после работы worker запись становится синхронизированной.
+4. Выдайте индивидуальный временный пароль командой оператора:
 
    ```text
-   docker compose exec worker python manage.py set_initial_password --email ivan@example.test
+   docker compose exec web python manage.py set_initial_password --email ivan@example.test
    ```
 
-5. Команда покажет индивидуальный временный пароль. Передайте его пользователю
-   защищённым способом. В отдельном приватном окне войдите с его email, смените пароль.
-6. Пользователь может создавать и отменять свои брони. CSV и Django admin ему закрыты.
-   Admin выдаёт и принимает оборудование через «Управление бронями».
+5. Передайте пароль пользователю. В отдельном браузере/приватном окне он входит
+   через Keycloak и устанавливает свой пароль.
 
-Обычный импорт не создаёт администраторов. [Явная привязка admin](checks.md#служебный-клиент-и-явная-привязка)
-используется отдельно. Повтор CSV не создаёт дублей и не сбрасывает пароли.
+Повторный CSV не сбрасывает пароль и не создаёт второй UUID. Повторная выдача
+пароля требует `--reset`. Если email уже занят в Keycloak без локальной привязки,
+нужна сверка UUID/роли и явная `bind_keycloak_user --apply`, затем повтор задания.
 
-Если Keycloak временно недоступен, задание остаётся в БД и повторяется. Если
-результат создания неизвестен и email уже занят, проверьте UUID и роль в Keycloak,
-выполните явную привязку и только затем повторите failed-задание.
+## 6. Проверить рабочие сценарии
 
-## 6. Проверить всё автоматически
+- Пользователь бронирует конкретный прибор по инвентарному номеру или количество
+  экземпляров партии методичек. Свои записи видит в `profile.html`.
+- Администратор выдаёт прибор и принимает возврат, отмечая состояние.
+- Выданный прибор отображается занятым и не выдаётся повторно до возврата.
+- В кабинете администратора доступны журнал броней и отдельный журнал действий.
+- Пользователь создаёт заявку на ремонт/закупку, администратор обрабатывает её.
+- Администратор загружает фото/PDF; посетитель каталога открывает файлы по ссылкам.
+- Выход завершает Django-сессию и SSO Keycloak.
 
-Полная проверка создаёт свои аккаунты и брони, временно выключает Keycloak и
-при --restart останавливает/запускает весь выбранный project. Для неё используйте
-отдельное окружение и свободные порты, а не стенд с рабочими данными.
+Все данные берутся из API и PostgreSQL. Статических пользовательских профилей,
+выдуманных экземпляров приборов и сообщения об успехе без ответа сервера нет.
 
-Windows PowerShell:
+## 7. Остановить и запустить повторно
 
-```powershell
-py -3 scripts/init_env.py --output .env.check --web-port 18010 --keycloak-port 18090 --project-name gstu-demo-verify-local
-docker compose --env-file .env.check up -d --build --wait --wait-timeout 300
-py -3 scripts/smoke_demo.py --env-file .env.check --restart
+```text
+docker compose stop
+docker compose up -d --wait --wait-timeout 300
 ```
 
-Linux:
+После изменения исходников:
 
-```bash
-python3 scripts/init_env.py --output .env.check --web-port 18010 --keycloak-port 18090 --project-name gstu-demo-verify-local
+```text
+docker compose up -d --build --wait --wait-timeout 300
+```
+
+Пользователи, брони, история и S3-файлы сохраняются в постоянных томах.
+`docker compose down` удаляет контейнеры и сеть, сохраняя тома.
+Не используйте `down -v` для обычного перезапуска: он удаляет данные.
+Повторные migrations и подготовка бакета не должны очищать существующие записи.
+
+## 8. Изолированная полная проверка
+
+Создайте другой project и порты, чтобы тест не менял ваши демонстрационные записи:
+
+```text
+python3 scripts/init_env.py --output .env.check --web-port 18040 --keycloak-port 18120 --project-name gstu-demo-verify-local
 docker compose --env-file .env.check up -d --build --wait --wait-timeout 300
 python3 scripts/smoke_demo.py --env-file .env.check --restart
 ```
 
-Ожидаются строки OK и `complete demonstration passed`. Для повторного прогона
-того же изолированного project добавьте --reset-demo-admin: первый тест уже сменил
-пароль начального admin. Этот флаг доступен только именам gstu-demo-verify-*.
-Модульные проверки с отдельной БД описаны в [checks.md](checks.md).
+На Windows замените `python3` на `py -3`. Smoke создаёт тестовых пользователей,
+меняет их временные пароли, выполняет реальные запросы и временно останавливает
+Keycloak для проверки восстановления очереди. На повторном прогоне используйте
+новый чистый project либо добавьте `--reset-demo-admin`; тестовые брони прошлого
+неуспешного прогона могут занимать выбранные интервалы.
+Подробности модульных проверок находятся в [checks.md](checks.md).
 
-## 7. Остановить и снова запустить
+## 9. Частые проблемы
 
-```text
-docker compose down
-docker compose up -d --wait --wait-timeout 300
-```
-
-Данные останутся в volume demo_data_v2. Не добавляйте --volumes для обычной
-остановки. Если использовали отдельный env-файл, указывайте его в обеих командах.
-Новая сборка после обновления кода: up -d --build --wait --wait-timeout 300.
-
-## 8. Разобраться с ошибкой
-
-```text
-docker compose ps --all
-docker compose logs --tail=100 setup
-docker compose logs --tail=100 keycloak web worker scheduler
-docker compose exec web python manage.py check
-```
-
-| Симптом | Что проверить |
+| Проблема | Проверка |
 | --- | --- |
-| docker version не показывает Server | Docker Desktop/daemon запущен, доступ к нему настроен |
-| Порт занят | Новое окружение с другими --web-port и --keycloak-port |
-| setup завершился с ошибкой | Лог setup: БД, миграции, доступ service client и начальная роль admin |
-| Invalid redirect_uri | Адрес localhost и порт совпадают с APP_ORIGIN; callback заканчивается /oidc/callback/ |
-| invalid_client после изменения .env | Импорт существующего realm не меняет сохранённые секреты clients |
-| CSV failed | Текст ошибки в таблице; перед retry-failed сверьте UUID и доступ к Keycloak |
-| POST отклонён после долгого простоя | Обновите страницу, подтвердите вход и повторите действие |
-| Скрипт сообщает bash с символом CR | Верните LF у .sh; .gitattributes уже фиксирует этот формат |
+| Docker недоступен | Запущен Docker Desktop/daemon, `docker version` показывает Server |
+| Порт занят | Создать новое окружение с другими портами |
+| Liquibase/setup завершились с ошибкой | Логи сервиса, доступ БД, порядок подготовки и начальная роль admin |
+| Invalid redirect_uri | Совпадают localhost, порт APP_ORIGIN и callback `/oidc/callback/` |
+| invalid_client после изменения .env | Секреты существующего realm не меняются простым редактированием файла |
+| Фото не открывается по старой ссылке | Обновить карточку: подписанная ссылка имеет срок действия |
+| S3 недоступен | Логи minio/storage-init, бакет, endpoint и соответствие ключей |
+| POST после долгого простоя требует вход | Подтвердить вход и повторить действие; изменения до проверки не выполняются |
+| CSV требует ручной сверки | Проверить UUID/роль/email, не перепривязывать аккаунты вслепую |
 
-Пароли PostgreSQL и секреты clients в существующем volume не меняются от правки
-.env. Изменение работающей установки требует отдельного обновления её настроек,
-а не удаления volume. [Порядок переноса](migration.md) отделён от чистого запуска.
+База и MinIO не публикуют порты на компьютер. Работа с файлами идёт через приложение.
+Перенос существующей старой БД описан отдельно в [migration.md](migration.md).
