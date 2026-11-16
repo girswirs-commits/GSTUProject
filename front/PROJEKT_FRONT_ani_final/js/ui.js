@@ -6,11 +6,18 @@ export const isAdmin = user => user?.role === 'admin';
 export function message(target, text = '', error = false) {
   target.hidden = !text; target.classList.add('notice'); target.classList.toggle('error', error); target.textContent = text;
 }
+function offerLogin(error) {
+  const href = loginURL(error.loginUrl);
+  $('#login-link').href = href; $('#login-link').hidden = false;
+  $('#logout').hidden = true; $('#admin-link').hidden = true;
+  $('#session-label').textContent = 'Требуется вход';
+  return href;
+}
 export function showError(target, error) {
   message(target, error.message, true);
   if (error.status === 401) {
     target.append(' ');
-    const link = document.createElement('a'); link.href = loginURL(); link.textContent = 'Войти через Keycloak'; target.append(link);
+    const link = document.createElement('a'); link.href = offerLogin(error); link.textContent = 'Войти через Keycloak'; target.append(link);
   }
 }
 export function safeURL(url) {
@@ -48,6 +55,7 @@ export async function session(required = false) {
   } catch (error) {
     $('#session-label').textContent = error.status === 401 ? 'Гость' : 'Вход не проверен';
     $('#login-link').hidden = false;
+    if (error.status === 401) offerLogin(error);
     if (required || error.status !== 401) showError($('#session-message'), error);
     return null;
   }

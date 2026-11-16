@@ -19,7 +19,7 @@ const server = http.createServer(async (req, res) => {
   const page = await browser.newPage({viewport:{width:1280,height:900}});
   try {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
-    let user = null, failBooking = false, bookingCalls = 0, calls = [], images = [], documents = [];
+    let user = null, expired = false, failBooking = false, bookingCalls = 0, calls = [], images = [], documents = [];
     let loan = {id:10,item_name:'Плата',serial_num:'UNO-001',quantity:1,start_time:'2026-11-20T09:00:00Z',due_time:'2026-11-21T09:00:00Z',status:'reserved',status_display:'Ожидает выдачи',user:{id:'user-id',email:'student@example.test',group_name:'ИТ-31'}};
     const equipment = [1,2].map(id => ({id,name:'Arduino Uno',serial_num:`UNO-00${id}`,category_name:'Платы',condition:'ok',condition_display:'Исправно',status:id===1?'issued':'available',status_display:id===1?'Выдано':'Свободно',reserved_intervals:[]}));
     const requests = [{id:3,user_id:'user-id',title:'Новый прибор',description:'Для лаборатории',request_type:'new',status:'pending'}];
@@ -28,6 +28,7 @@ const server = http.createServer(async (req, res) => {
       calls.push({endpoint,method,body:req.postData(),headers:req.headers()});
       const json = (data, status=200) => route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
       if (method !== 'GET') assert.equal(req.headers()['x-csrftoken'], 'csrf-fixture');
+      if (expired && ['/api/auth/me/', '/api/bookings/'].includes(endpoint)) return json({detail:'Срок подтверждения входа истёк.',login_url:'/accounts/login/?refresh=1'},401);
       if (endpoint === '/api/auth/csrf/') return json({csrf_token:'csrf-fixture'});
       if (endpoint === '/api/auth/me/') return user ? json(user) : json({detail:'Требуется авторизация'},401);
       if (endpoint === '/api/auth/logout/') {user=null; return json({logout_url:'/index.html'});}
@@ -67,6 +68,14 @@ const server = http.createServer(async (req, res) => {
       if (method==='DELETE' && endpoint.includes('/documents/')) {documents=[];return route.fulfill({status:204});}
       throw new Error(`Неожиданный API ${method} ${endpoint}`);
     });
+    await page.route('**/accounts/login/**', async route => {
+      const url = new URL(route.request().url());
+      assert.equal(url.searchParams.get('refresh'),'1');
+      const next = url.searchParams.get('next');
+      assert.ok(next.startsWith('/') && !next.startsWith('//'));
+      expired = false;
+      await route.fulfill({status:302,headers:{location:next}});
+    });
     await page.goto(origin+'/index.html');
     await page.getByText('Найдено: 2',{exact:true}).waitFor();
     assert.equal(await page.locator('#cards-container .card').count(),2);
@@ -80,11 +89,31 @@ const server = http.createServer(async (req, res) => {
     await page.locator('[name=start_time]').fill(day); await page.locator('[name=due_time]').fill(day);
     await page.getByRole('button',{name:'Забронировать',exact:true}).click();
     await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
-    assert.match(await page.getByRole('link',{name:'Войти через Keycloak'}).getAttribute('href'),/^\/oidc\/authenticate\/\?next=/);
+    assert.match(await page.getByRole('link',{name:'Войти через Keycloak'}).getAttribute('href'),/^\/accounts\/login\/\?refresh=1&next=/);
     await page.locator('.dialog-close').click();
     user={id:'user-id',email:'student@example.test',role:'user',group_name:'ИТ-31'};
-    await page.reload(); await page.locator('#cards-container button').first().click();
+    expired = true;
+    const returnTo = '/profile.html?status=reserved&next=https%3A%2F%2Fother.example';
+    await page.goto(origin+returnTo);
+    await page.getByText('Срок подтверждения входа истёк.',{exact:false}).waitFor();
+    const login = await page.getByRole('link',{name:'Войти через Keycloak'}).getAttribute('href');
+    assert.equal(await page.locator('#login-link').getAttribute('href'),login);
+    assert.equal(new URL(login,origin).pathname,'/accounts/login/');
+    assert.equal(new URL(login,origin).searchParams.get('refresh'),'1');
+    assert.equal(new URL(login,origin).searchParams.get('next'),returnTo);
+    await page.locator('#login-link').click();
+    await page.locator('#profile-card').getByText('student@example.test',{exact:true}).first().waitFor();
+    assert.equal(page.url(),origin+returnTo);
+    assert.equal(await page.locator('#login-link').isVisible(),false);
+    await page.goto(origin+'/index.html'); await page.locator('#cards-container button').first().click();
     await page.locator('[name=start_time]').fill(day); await page.locator('[name=due_time]').fill(day);
+    expired=true;
+    await page.getByRole('button',{name:'Забронировать',exact:true}).click();
+    await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
+    assert.equal(await page.locator('#login-link').isVisible(),true);
+    assert.equal(await page.locator('#logout').isVisible(),false);
+    assert.equal(new URL(await page.locator('#login-link').getAttribute('href'),origin).searchParams.get('refresh'),'1');
+    expired=false;
     failBooking=true; await page.getByRole('button',{name:'Забронировать',exact:true}).click(); await page.getByText('Выбранный период занят',{exact:true}).waitFor();
     assert.equal(await page.getByText('Бронь создана сервером',{exact:true}).count(),0);
     failBooking=false; const before=bookingCalls;

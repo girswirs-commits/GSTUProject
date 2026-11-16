@@ -1,10 +1,21 @@
 // Сессия хранится в HttpOnly cookie. CSRF запрашивается перед каждой записью,
 // чтобы смена сессии в другой вкладке не оставляла устаревший токен.
 export class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, loginUrl) { super(message); this.status = status; this.loginUrl = loginUrl; }
 }
-export function loginURL() {
-  return `/oidc/authenticate/?next=${encodeURIComponent(location.pathname + location.search)}`;
+export function loginURL(serverURL) {
+  // Повторный вход должен сбросить просроченное подтверждение OIDC на сервере.
+  const target = new URL('/accounts/login/?refresh=1', location.origin);
+  try {
+    const suggested = new URL(serverURL, location.origin);
+    if (suggested.origin === location.origin && suggested.pathname === '/accounts/login/') {
+      target.search = suggested.searchParams.get('refresh') === '1' ? '?refresh=1' : '';
+    }
+  } catch {}
+  const current = location.pathname + location.search;
+  const next = current.startsWith('/') && !current.startsWith('//') && !current.includes('\\') ? current : '/index.html';
+  target.searchParams.set('next', next);
+  return target.pathname + target.search;
 }
 export async function api(path, {method = 'GET', body, signal} = {}) {
   const headers = {Accept: 'application/json'};
@@ -24,7 +35,7 @@ export async function api(path, {method = 'GET', body, signal} = {}) {
     throw new ApiError('Нет соединения с сервером. Проверьте подключение и повторите действие.', 0);
   }
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status);
+  if (!response.ok) throw new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status, response.status === 401 ? data?.login_url : undefined);
   if (data === null) throw new ApiError('Сервер вернул неожиданный ответ. Повторите позже.', response.status);
   return data;
 }

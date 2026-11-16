@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const source = await readFile(new URL('../js/api.js', import.meta.url), 'utf8');
-const {api, ApiError} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const {api, ApiError, loginURL} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 test('запись получает CSRF и отправляет cookie, JSON; DELETE допускает пустой 204', async () => {
   const calls = [];
   globalThis.fetch = async (url, options) => {
@@ -27,8 +27,8 @@ test('multipart сохраняет boundary браузера и добавляе
   assert.equal((await api('/api/equipment/1/images/', {method:'POST', body})).id, 1);
 });
 test('ошибки сервера, истёкшая сессия и HTML не становятся успешным результатом', async () => {
-  globalThis.fetch = async () => Response.json({detail:'Требуется вход'}, {status:401});
-  await assert.rejects(api('/api/auth/me/'), e => e instanceof ApiError && e.status === 401 && e.message === 'Требуется вход');
+  globalThis.fetch = async () => Response.json({detail:'Требуется вход',login_url:'/accounts/login/?refresh=1'}, {status:401});
+  await assert.rejects(api('/api/auth/me/'), e => e instanceof ApiError && e.status === 401 && e.message === 'Требуется вход' && e.loginUrl === '/accounts/login/?refresh=1');
   globalThis.fetch = async () => new Response('<html>Bad gateway</html>', {status:502});
   await assert.rejects(api('/api/equipment/'), e => e.status === 502);
   globalThis.fetch = async () => new Response('<html>Login page</html>');
@@ -39,4 +39,20 @@ test('ошибка CSRF не отправляет изменяющий запр�
   globalThis.fetch = async () => { calls++; return Response.json({detail:'Ошибка CSRF'}, {status:403}); };
   await assert.rejects(api('/api/bookings/', {method:'POST',body:{equipment_id:1}}), e => e.status === 403);
   assert.equal(calls, 1);
+});
+
+test('повторный вход сохраняет refresh и безопасный next, отклоняет посторонние endpoints', () => {
+  globalThis.location = {origin:'https://gstu.example',pathname:'/profile.html',search:'?status=issued&search=Плата'};
+  const expected = '/profile.html?status=issued&search=Плата';
+  for (const endpoint of [undefined, '/accounts/login/?refresh=1&next=https://other.example', 'https://other.example/accounts/login/?refresh=1', '//other.example/', 'javascript:alert(1)', '/accounts/logout/', '/oidc/authenticate/']) {
+    const url = new URL(loginURL(endpoint), location.origin);
+    assert.equal(url.origin, location.origin);
+    assert.equal(url.pathname, '/accounts/login/');
+    assert.equal(url.searchParams.get('refresh'), '1');
+    assert.equal(url.searchParams.get('next'), expected);
+  }
+  assert.equal(new URL(loginURL('/accounts/login/'), location.origin).searchParams.has('refresh'), false);
+  location.pathname = '//other.example/path'; location.search = '';
+  assert.equal(new URL(loginURL(), location.origin).searchParams.get('next'), '/index.html');
+  delete globalThis.location;
 });
