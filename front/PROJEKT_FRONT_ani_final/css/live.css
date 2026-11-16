@@ -13,16 +13,12 @@ label { display: flex; flex-direction: column; gap: 5px; }
 .filters input { min-width: 220px; }
 .notice { padding: 12px; border-radius: 7px; background: #eaf3ff; color: #153f6e; overflow-wrap: anywhere; }
 .error { background: #fff0ef; color: #9d241d; }
-.card { gap: 7px; }
-.card p, .card h3 { margin: 4px 0; }
 .card-img { object-fit: contain; }
 .image-placeholder { display: grid; place-items: center; min-height: 150px; background: #f0f3f7; color: #627086; border-radius: 5px; }
 .live-list { display: grid; gap: 14px; margin: 20px 0; }
 .live-list .card { padding: 20px; }
 .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
-#detail-dialog { width: min(760px, calc(100% - 24px)); max-height: 90vh; border: 1px solid #d1dbe8; padding: 28px; border-radius: 14px; color: #202938; background: #fff; }
 #detail-dialog::backdrop { background: #172a4677; }
-.dialog-close { float: right; font-size: 24px; padding: 0 10px; }
 #detail-dialog form { display: grid; gap: 16px; margin-top: 20px; }
 .period { display: flex; gap: 14px; flex-wrap: wrap; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap: 12px; }
@@ -30,13 +26,12 @@ label { display: flex; flex-direction: column; gap: 5px; }
 .gallery img { width: 100%; height: 180px; object-fit: contain; }
 .gallery figcaption { display: flex; flex-wrap: wrap; gap: 5px; }
 .media-block { border-top: 1px solid #ddd; margin-top: 20px; padding-top: 16px; }
-.decorative-dino { height: 50px; opacity: .6; }
 #profile-card { overflow-wrap: anywhere; }
 #admin-content > #profile-card { text-align: left; margin-bottom: 20px; }
 .table-wrap { overflow: auto; }
 table { border-collapse: collapse; width: 100%; }
 th,td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-body.dark-theme input, body.dark-theme select, body.dark-theme textarea, body.dark-theme button, body.dark-theme #detail-dialog, body.dark-theme .card { background: #20252d; color: #eee; border-color: #4e5b6b; }
+body.dark-theme input, body.dark-theme select, body.dark-theme textarea, body.dark-theme button, body.dark-theme .card { background: #20252d; color: #eee; border-color: #4e5b6b; }
 body.dark-theme .notice { background: #263d58; color: #d4e7ff; }
 body.dark-theme .error { background: #512f31; color: #ffdcd9; }
 body.dark-theme a { color: #91c5ff; }

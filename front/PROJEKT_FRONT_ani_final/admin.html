@@ -1,10 +1,38 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кабинет администратора</title>
-<link rel="stylesheet" href="css/common.css"><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/profile.css"><link rel="stylesheet" href="css/admin.css"><link rel="stylesheet" href="css/live.css"><script type="module" src="js/admin.js"></script></head>
-<body><header class="header"><div class="header-container">
-<a class="logo" href="/index.html"><img src="image/logo.png" alt="ГГТУ - каталог"></a>
-<nav class="header-controls" aria-label="Основная навигация"><a href="/index.html">Каталог</a><a href="/profile.html">Мои брони</a><a id="admin-link" href="/admin.html" hidden>Администрирование</a></nav>
-<div class="header-right"><button id="themeToggle" type="button" aria-label="Переключить тему">◐</button><span id="session-label">Проверка входа…</span><a id="login-link" hidden>Войти</a><button id="logout" hidden>Выйти</button></div>
-</div></header><div id="session-message" class="container" role="status" hidden></div><div class="page-title"><h1>Кабинет администратора</h1></div><main class="container" id="admin-content" hidden><div class="profile-card" id="profile-card"></div>
-<div class="tabs" id="admin-tabs"><button class="tab active" data-panel="loans">Брони и выдачи</button><button class="tab" data-panel="requests">Заявки</button><button class="tab" data-panel="users">Пользователи</button><button class="tab" data-panel="events">Журнал событий</button><button class="tab" data-panel="statistics">Статистика</button><button class="tab" data-panel="sync-jobs">Импорт пользователей</button></div>
-<form id="admin-filter" class="filters"><label>Поиск<input name="search" type="search" placeholder="Email, группа, предмет"></label><label>Статус<select name="status"></select></label><button>Обновить</button></form><p id="admin-message" role="status"></p><div id="admin-results"></div><p>Фотографии и PDF можно изменить в карточке прибора в <a href="/index.html">каталоге</a>.</p></main><footer class="footer"><p>© 2026 ГГТУ</p><img class="decorative-dino" src="image/animation/Dino.gif" alt="" aria-hidden="true"></footer><dialog id="detail-dialog" aria-labelledby="dialog-title"></dialog></body></html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="Кабинет администратора">Кабинет администратора</title>
+<link rel="stylesheet" href="css/common.css"><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/profile.css"><link rel="stylesheet" href="css/admin.css"><link rel="stylesheet" href="css/live.css"><link rel="stylesheet" href="css/modal.css"><link rel="stylesheet" href="css/dino.css"><link rel="stylesheet" href="css/appearance.css"><script type="module" src="js/admin.js"></script></head>
+<body><header class="header">
+  <div class="header-container">
+    <a class="icon" href="/index.html"><img src="image/logo.png" alt="ГГТУ"></a>
+    <div class="header-controls">
+      <button type="button" class="theme-switch" id="themeToggle" aria-label="Переключить тему" data-i18n-label="Переключить тему" aria-pressed="false">
+        <svg class="icon sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="M4.93 4.93l1.41 1.41"></path><path d="M17.66 17.66l1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="M6.34 17.66l-1.41 1.41"></path><path d="M19.07 4.93l-1.41 1.41"></path></svg>
+        <svg class="icon moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <span class="slider"></span>
+      </button>
+      <form class="search-box" action="/index.html" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+        <input id="header-search" name="search" type="search" aria-label="Поиск оборудования" data-i18n-label="Поиск оборудования" placeholder="Поиск оборудования" data-i18n-placeholder="Поиск оборудования"><button class="search-submit" aria-label="Найти" data-i18n-label="Найти">⌕</button>
+      </form>
+    </div>
+    <div class="header-right">
+
+      <a href="profile.html" class="profile">
+        <span id="session-avatar" class="avatar-large-fallback" aria-hidden="true">?</span><span class="profile-name" id="session-label"><span data-i18n="Проверка входа…">Проверка входа…</span></span>
+      </a>
+      <div class="language-dropdown" id="languageDropdown">
+        <button class="lang-btn" id="currentLangBtn" aria-label="Выбрать язык" data-i18n-label="Выбрать язык" aria-haspopup="true" aria-expanded="false">
+          <img src="image/flags/ru.png" alt="RU" class="flag" id="currentFlagImg">
+        </button>
+        <ul class="lang-menu" id="langMenu">
+          <li><button class="lang-option" data-lang="ru"><img src="image/flags/ru.png" alt="RU" class="flag"><span><span>Русский</span></span></button></li>
+          <li><button class="lang-option" data-lang="en"><img src="image/flags/eng.png" alt="EN" class="flag"><span>English</span></button></li>
+          <li><button class="lang-option" data-lang="be"><img src="image/flags/by.png" alt="BY" class="flag"><span><span>Беларуская</span></span></button></li>
+          <li><button class="lang-option" data-lang="fr"><img src="image/flags/fr.png" alt="FR" class="flag"><span>Français</span></button></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+<nav class="account-nav" aria-label="Основная навигация" data-i18n-label="Основная навигация"><a href="/index.html"><span data-i18n="Каталог">Каталог</span></a><a href="/profile.html"><span data-i18n="Мои брони">Мои брони</span></a><a id="admin-link" href="/admin.html" hidden><span data-i18n="Администрирование">Администрирование</span></a><a id="login-link" hidden><span data-i18n="Войти">Войти</span></a><button id="logout" class="logout-btn" hidden><span data-i18n="Выйти">Выйти</span></button></nav></header><div id="session-message" class="container" role="status" hidden></div><div class="page-title"><h1><span data-i18n="Кабинет администратора">Кабинет администратора</span></h1></div><main class="content-wrapper admin-layout" id="admin-content" hidden><aside class="sidebar"><div class="profile-card admin-profile" id="profile-card"></div></aside><section class="bookings-section">
+<div class="tabs" id="admin-tabs"><button class="tab active" data-panel="loans"><span data-i18n="Брони и выдачи">Брони и выдачи</span></button><button class="tab" data-panel="requests"><span data-i18n="Заявки">Заявки</span></button><button class="tab" data-panel="users"><span data-i18n="Пользователи">Пользователи</span></button><button class="tab" data-panel="events"><span data-i18n="Журнал событий">Журнал событий</span></button><button class="tab" data-panel="statistics"><span data-i18n="Статистика">Статистика</span></button><button class="tab" data-panel="sync-jobs"><span data-i18n="Импорт пользователей">Импорт пользователей</span></button></div>
+<form id="admin-filter" class="filters"><label><span data-i18n="Поиск">Поиск</span><input name="search" type="search" placeholder="Email, группа, предмет" data-i18n-placeholder="Email, группа, предмет"></label><label><span data-i18n="Статус">Статус</span><select name="status"></select></label><button><span data-i18n="Обновить">Обновить</span></button></form><p id="admin-message" role="status"></p><div id="admin-results"></div><p><span data-i18n="Фотографии и PDF можно изменить в карточке прибора в">Фотографии и PDF можно изменить в карточке прибора в</span> <a href="/index.html"><span data-i18n="каталоге">каталоге</span></a>.</p></section></main><footer class="footer"><p><span data-i18n="© 2026 ГГТУ">© 2026 ГГТУ</span></p></footer><dialog class="modal-w" id="detail-dialog" aria-labelledby="dialog-title"></dialog><dialog class="modal-w booking-modal" id="booking-modal" aria-labelledby="booking-dialog-title"></dialog></body></html>

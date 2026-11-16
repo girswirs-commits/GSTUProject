@@ -1,15 +1,43 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Каталог оборудования</title>
-<link rel="stylesheet" href="css/common.css"><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/profile.css"><link rel="stylesheet" href="css/admin.css"><link rel="stylesheet" href="css/live.css"><script type="module" src="js/catalog.js"></script></head>
-<body><header class="header"><div class="header-container">
-<a class="logo" href="/index.html"><img src="image/logo.png" alt="ГГТУ - каталог"></a>
-<nav class="header-controls" aria-label="Основная навигация"><a href="/index.html">Каталог</a><a href="/profile.html">Мои брони</a><a id="admin-link" href="/admin.html" hidden>Администрирование</a></nav>
-<div class="header-right"><button id="themeToggle" type="button" aria-label="Переключить тему">◐</button><span id="session-label">Проверка входа…</span><a id="login-link" hidden>Войти</a><button id="logout" hidden>Выйти</button></div>
-</div></header><div id="session-message" class="container" role="status" hidden></div><main class="container">
-<div class="location-bar"><strong>Получение на кафедре</strong><span class="location-text">Расположение и режим работы уточните у ответственного</span></div>
-<div class="banner"><div class="banner-text"><div class="banner-label">Фонд кафедры</div><h1>Оборудование для ваших идей</h1><p>Выберите прибор или материалы, укажите период и получите подтверждение брони.</p></div><div class="banner-steps"><div class="step"><span class="step-num">1</span>Выберите прибор</div><div class="step"><span class="step-num">2</span>Забронируйте период</div><div class="step"><span class="step-num">3</span>Получите на кафедре</div></div></div>
-<h2>Каталог</h2><div class="tabs"><button class="tab active" data-kind="equipment" aria-pressed="true">Оборудование</button><button class="tab" data-kind="batches" aria-pressed="false">Методические материалы</button></div>
-<form id="catalog-filter" class="filters"><label>Поиск<input name="search" type="search" placeholder="Название или инвентарный номер"></label><label>Категория<select name="category_id"><option value="">Все категории</option></select></label><label id="status-filter">Занятость<select name="status"><option value="">Любая</option><option value="available">Свободно</option><option value="reserved">Забронировано</option><option value="issued">Выдано</option><option value="repair">Ремонт</option><option value="blacklist">Списано</option></select></label><button type="submit">Найти</button></form>
-<p id="catalog-message" role="status"></p><div class="cards-grid" id="cards-container"></div>
-<div class="request-form"><div class="form-text"><p><strong>Не нашли нужное оборудование?</strong></p><p>Оставьте заявку на закупку или сообщите о неисправности прибора.</p></div><button id="new-request">Оставить заявку</button></div>
-</main><footer class="footer"><p>© 2026 ГГТУ</p><img class="decorative-dino" src="image/animation/Dino.gif" alt="" aria-hidden="true"></footer><dialog id="detail-dialog" aria-labelledby="dialog-title"></dialog></body></html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="Каталог оборудования">Каталог оборудования</title>
+<link rel="stylesheet" href="css/common.css"><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/live.css"><link rel="stylesheet" href="css/modal.css"><link rel="stylesheet" href="css/dino.css"><link rel="stylesheet" href="css/appearance.css"><script type="module" src="js/catalog.js"></script></head>
+<body><header class="header">
+  <div class="header-container">
+    <a class="icon" href="/index.html"><img src="image/logo.png" alt="ГГТУ"></a>
+    <div class="header-controls">
+      <button type="button" class="theme-switch" id="themeToggle" aria-label="Переключить тему" data-i18n-label="Переключить тему" aria-pressed="false">
+        <svg class="icon sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="M4.93 4.93l1.41 1.41"></path><path d="M17.66 17.66l1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="M6.34 17.66l-1.41 1.41"></path><path d="M19.07 4.93l-1.41 1.41"></path></svg>
+        <svg class="icon moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <span class="slider"></span>
+      </button>
+      <form class="search-box" action="/index.html" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+        <input id="header-search" name="search" type="search" aria-label="Поиск оборудования" data-i18n-label="Поиск оборудования" placeholder="Поиск оборудования" data-i18n-placeholder="Поиск оборудования"><button class="search-submit" aria-label="Найти" data-i18n-label="Найти">⌕</button>
+      </form>
+    </div>
+    <div class="header-right">
+
+      <a href="profile.html" class="profile">
+        <span id="session-avatar" class="avatar-large-fallback" aria-hidden="true">?</span><span class="profile-name" id="session-label"><span data-i18n="Проверка входа…">Проверка входа…</span></span>
+      </a>
+      <div class="language-dropdown" id="languageDropdown">
+        <button class="lang-btn" id="currentLangBtn" aria-label="Выбрать язык" data-i18n-label="Выбрать язык" aria-haspopup="true" aria-expanded="false">
+          <img src="image/flags/ru.png" alt="RU" class="flag" id="currentFlagImg">
+        </button>
+        <ul class="lang-menu" id="langMenu">
+          <li><button class="lang-option" data-lang="ru"><img src="image/flags/ru.png" alt="RU" class="flag"><span><span>Русский</span></span></button></li>
+          <li><button class="lang-option" data-lang="en"><img src="image/flags/eng.png" alt="EN" class="flag"><span>English</span></button></li>
+          <li><button class="lang-option" data-lang="be"><img src="image/flags/by.png" alt="BY" class="flag"><span><span>Беларуская</span></span></button></li>
+          <li><button class="lang-option" data-lang="fr"><img src="image/flags/fr.png" alt="FR" class="flag"><span>Français</span></button></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+<nav class="account-nav" aria-label="Основная навигация" data-i18n-label="Основная навигация"><a href="/index.html"><span data-i18n="Каталог">Каталог</span></a><a href="/profile.html"><span data-i18n="Мои брони">Мои брони</span></a><a id="admin-link" href="/admin.html" hidden><span data-i18n="Администрирование">Администрирование</span></a><a id="login-link" hidden><span data-i18n="Войти">Войти</span></a><button id="logout" class="logout-btn" hidden><span data-i18n="Выйти">Выйти</span></button></nav></header><div id="session-message" class="container" role="status" hidden></div><main class="container">
+<div class="location-bar"><strong><span data-i18n="Получение на кафедре">Получение на кафедре</span></strong><span class="location-text"><span data-i18n="Расположение и режим работы уточните у ответственного">Расположение и режим работы уточните у ответственного</span></span></div>
+<div class="banner" aria-hidden="true"></div>
+<h2><span data-i18n="Каталог">Каталог</span></h2><div class="tabs"><button class="tab active" data-kind="equipment" aria-pressed="true"><span data-i18n="Оборудование">Оборудование</span></button><button class="tab" data-kind="batches" aria-pressed="false"><span data-i18n="Методические материалы">Методические материалы</span></button></div>
+<form id="catalog-filter" class="filters"><input name="search" type="hidden"><label><span data-i18n="Категория">Категория</span><select name="category_id"><option value="" data-i18n="Все категории">Все категории</option></select></label><label id="status-filter"><span data-i18n="Занятость">Занятость</span><select name="status"><option value="" data-i18n="Любая">Любая</option><option value="available" data-i18n="Свободно">Свободно</option><option value="reserved" data-i18n="Забронировано">Забронировано</option><option value="issued" data-i18n="Выдано">Выдано</option><option value="repair" data-i18n="Ремонт">Ремонт</option><option value="blacklist" data-i18n="Списано">Списано</option></select></label><button type="submit"><span data-i18n="Найти">Найти</span></button></form>
+<div class="popular-header"><h3><span id="catalog-heading" data-i18n="Оборудование">Оборудование</span> <span class="count" id="catalog-message" role="status"></span></h3></div><div class="cards-grid" id="cards-container"></div>
+<div class="request-form"><div class="form-text"><p><strong><span data-i18n="Не нашли нужное оборудование?">Не нашли нужное оборудование?</span></strong></p><p><span data-i18n="Оставьте заявку на закупку или сообщите о неисправности прибора.">Оставьте заявку на закупку или сообщите о неисправности прибора.</span></p></div><button id="new-request"><span data-i18n="Оставить заявку">Оставить заявку</span></button></div>
+</main><footer class="footer"><p><span data-i18n="© 2026 ГГТУ">© 2026 ГГТУ</span></p></footer><dialog class="modal-w" id="detail-dialog" aria-labelledby="dialog-title"></dialog><dialog class="modal-w booking-modal" id="booking-modal" aria-labelledby="booking-dialog-title"></dialog></body></html>
