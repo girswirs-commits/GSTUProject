@@ -1,3 +1,5 @@
+> Учебный план. Актуальные команды запуска и состав стенда находятся в [README](README.md) и [локальной инструкции](docs/local-setup.md).
+
 # План обучения для проекта «Учёт и бронирование оборудования кафедры»
 
 Стек: Python + Django + PostgreSQL + Keycloak + Docker + Celery/APScheduler.
