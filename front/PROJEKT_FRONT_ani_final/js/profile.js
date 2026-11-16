@@ -25,7 +25,16 @@ async function bookings() {
 }
 async function requests() {
   const notice = $('#requests-message'); message(notice, 'Загрузка заявок…');
-  try { renderRequests($('#requests-list'), await api('/api/requests/')); message(notice); } catch (error) { showError(notice, error); }
+  const root = $('#requests-list'); root.replaceChildren();
+  try {
+    const items = await api('/api/requests/');
+    // У администратора общий endpoint возвращает заявки всей кафедры.
+    if (user.role === 'admin' && items.some(item => !item.user_id)) {
+      throw new Error('Не удалось определить владельцев заявок. Обновите страницу позже.');
+    }
+    const own = user.role === 'admin' ? items.filter(item => item.user_id === user.id) : items;
+    renderRequests(root, own); message(notice);
+  } catch (error) { showError(notice, error); }
 }
 if (user) {
   profile(user);

@@ -22,7 +22,7 @@ const server = http.createServer(async (req, res) => {
     let user = null, failBooking = false, bookingCalls = 0, calls = [], images = [], documents = [];
     let loan = {id:10,item_name:'Плата',serial_num:'UNO-001',quantity:1,start_time:'2026-11-20T09:00:00Z',due_time:'2026-11-21T09:00:00Z',status:'reserved',status_display:'Ожидает выдачи',user:{id:'user-id',email:'student@example.test',group_name:'ИТ-31'}};
     const equipment = [1,2].map(id => ({id,name:'Arduino Uno',serial_num:`UNO-00${id}`,category_name:'Платы',condition:'ok',condition_display:'Исправно',status:id===1?'issued':'available',status_display:id===1?'Выдано':'Свободно',reserved_intervals:[]}));
-    const requests = [{id:3,title:'Новый прибор',description:'Для лаборатории',request_type:'new',status:'pending'}];
+    const requests = [{id:3,user_id:'user-id',title:'Новый прибор',description:'Для лаборатории',request_type:'new',status:'pending'}];
     await page.route('**/api/**', async route => {
       const req = route.request(), url = new URL(req.url()), method = req.method(), endpoint = url.pathname;
       calls.push({endpoint,method,body:req.postData(),headers:req.headers()});
@@ -42,11 +42,12 @@ const server = http.createServer(async (req, res) => {
         if (failBooking) return json({detail:'Выбранный период занят'},400);
         return json({detail:'Бронь создана сервером',booking:{id:10}},201);
       }
-      if (endpoint === '/api/bookings/my/' || endpoint === '/api/manage/loans/') return json([loan]);
+      if (endpoint === '/api/bookings/my/') return json(loan.user.id === user?.id ? [loan] : []);
+      if (endpoint === '/api/manage/loans/') return json([loan]);
       if (endpoint.endsWith('/cancel/')) {loan.status='cancelled';loan.status_display='Отменено';return json({status:'success'});}
       if (endpoint.endsWith('/issue/')) {loan.status='issued';loan.status_display='На руках';return json({status:'success'});}
       if (endpoint.endsWith('/return/')) {loan.status='returned';loan.status_display='Возвращено';return json({status:'success'});}
-      if (endpoint === '/api/requests/') return method==='GET' ? json(requests) : json({detail:'Заявка зарегистрирована'},201);
+      if (endpoint === '/api/requests/') return method==='GET' ? json(user?.role === 'admin' ? requests : requests.filter(item => item.user_id === user?.id)) : json({detail:'Заявка зарегистрирована'},201);
       if (endpoint.endsWith('/resolve/')) {requests[0].status=JSON.parse(req.postData()).status;return json({status:'success'});}
       if (endpoint === '/api/manage/users/') return json([{id:'user-id',email:'student@example.test',role:'user',is_blocked:false}]);
       if (endpoint.endsWith('/block/')) return json({status:'success'});
@@ -96,9 +97,24 @@ const server = http.createServer(async (req, res) => {
     await page.goto(origin+'/profile.html');await page.getByRole('button',{name:'Отменить бронь',exact:true}).click();await page.locator('#bookings-list').getByText('Отменено',{exact:true}).waitFor();
     await page.goto(origin+'/admin.html');await page.getByText('Этот раздел доступен только администратору кафедры.',{exact:true}).waitFor();assert.equal(await page.locator('#admin-content').isVisible(),false);
     user={id:'admin-id',email:'admin@example.test',role:'admin'};loan.status='reserved';loan.status_display='Ожидает выдачи';
-    await page.reload();await page.getByRole('button',{name:'Выдать',exact:true}).click();await page.locator('#admin-results').getByText('На руках',{exact:true}).waitFor();await page.getByRole('button',{name:'Принять возврат',exact:true}).click();await page.locator('#admin-results').getByText('Возвращено',{exact:true}).waitFor();
+    requests.push({id:4,user_id:'admin-id',title:'Заявка администратора',description:'Собственная заявка',request_type:'new',status:'pending'});
+    await page.goto(origin+'/profile.html');
+    await page.locator('#requests-list').getByText('№ 4 · Заявка администратора',{exact:true}).waitFor();
+    assert.equal(await page.locator('#requests-list .card').count(),1);
+    assert.equal(await page.locator('#requests-list').getByText('№ 3 · Новый прибор',{exact:true}).count(),0);
+    await page.getByText('Бронирований пока нет. Выберите предмет в каталоге.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#bookings-list .card').count(),0);
+    requests.pop();
+    await page.reload();
+    await page.locator('#requests-list').getByText('Заявок пока нет.',{exact:true}).waitFor();
+    delete requests[0].user_id;
+    await page.reload();
+    await page.getByText('Не удалось определить владельцев заявок. Обновите страницу позже.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#requests-list .card').count(),0);
+    requests[0].user_id='user-id';
+    await page.goto(origin+'/admin.html');await page.getByRole('button',{name:'Выдать',exact:true}).click();await page.locator('#admin-results').getByText('На руках',{exact:true}).waitFor();await page.getByRole('button',{name:'Принять возврат',exact:true}).click();await page.locator('#admin-results').getByText('Возвращено',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Пользователи',exact:true}).click();await page.locator('[name=blocked_reason]').fill('Просрочка');await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname === '/api/manage/users/'), page.getByRole('button',{name:'Заблокировать',exact:true}).click()]);
-    await page.getByRole('button',{name:'Заявки',exact:true}).click();await page.locator('#admin-results [name=status]').selectOption('approved');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByText('new · approved',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Заявки',exact:true}).click();await page.locator('#admin-results').getByText('№ 3 · Новый прибор',{exact:true}).waitFor();await page.locator('#admin-results [name=status]').selectOption('approved');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByText('new · approved',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Журнал событий',exact:true}).click();await page.getByText('booking.issue',{exact:true}).waitFor();assert.equal(await page.locator('#admin-results script').count(),0);
     await page.getByRole('button',{name:'Статистика',exact:true}).click();await page.getByText('Arduino Uno · 2 броней',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Импорт пользователей',exact:true}).click();await page.getByText('completed',{exact:true}).waitFor();await page.locator('[name=csv_file]').setInputFiles({name:'users.csv',mimeType:'text/csv',buffer:Buffer.from('email,first_name,last_name,role\nstudent@example.test,Иван,Иванов,user')});await page.getByRole('button',{name:'Импортировать',exact:true}).click();await page.getByText('Импорт выполнен',{exact:true}).waitFor();
