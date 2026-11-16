@@ -138,7 +138,7 @@ def admin_resolve_request(request, pk):
         return JsonResponse({'error': 'Not Found', 'detail': f'Заявка #{pk} не найдена'}, status=404)
 
     new_status = payload.get('status')
-    valid_statuses = ['approved', 'in_progress', 'completed', 'rejected']
+    valid_statuses = ['approved', 'in_progress', 'completed', 'failed', 'rejected']
     if new_status not in valid_statuses:
         return JsonResponse({
             'error': 'Bad Request',

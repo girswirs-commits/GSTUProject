@@ -21,6 +21,7 @@ urlpatterns = [
 
     # Бронирование пользователями
     path('bookings/', views_bookings.bookings_collection, name='bookings_collection'),
+    path('bookings/my/', views_bookings.bookings_collection, name='bookings_my'),
     path('bookings/<int:pk>/cancel/', views_bookings.cancel_booking, name='booking_cancel'),
 
     # Управление выдачей (Лаборант / Администратор)
