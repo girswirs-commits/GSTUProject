@@ -1,3 +1,18 @@
+# Docker обновляет адреса сервисов при пересоздании контейнеров.
+# Shared zones позволяют nginx применять новые DNS-ответы без reload.
+resolver 127.0.0.11 valid=2s ipv6=off;
+resolver_timeout 2s;
+
+upstream django_backend {
+    zone django_backend 64k;
+    server web:8000 resolve;
+}
+
+upstream media_backend {
+    zone media_backend 64k;
+    server minio:9000 resolve;
+}
+
 server {
     listen 80;
     server_name _;
@@ -9,7 +24,7 @@ server {
         try_files $uri $uri/ =404;
     }
     location ~ ^/(api|oidc|accounts|admin|csv-import|health|static)(/|$) {
-        proxy_pass http://web:8000;
+        proxy_pass http://django_backend;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -18,7 +33,7 @@ server {
     # Приватный бакет: разрешено только чтение по подписанным S3 URL.
     location ^~ /${S3_BUCKET}/ {
         limit_except GET { deny all; }
-        proxy_pass http://minio:9000;
+        proxy_pass http://media_backend;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
