@@ -51,14 +51,14 @@ class SessionFlowTests(TestCase):
         session = self.client.session
         session['oidc_id_token_expiration'] = 0
         session.save()
-        response = self.client.get('/bookings/my/')
+        response = self.client.get('/admin/')
         query = parse_qs(urlsplit(response.url).query)
         self.assertEqual(query['prompt'], ['none'])
         self.assertEqual(query['code_challenge_method'], ['S256'])
-        self.assertEqual(self.client.post('/csv-import/upload/', {}).status_code, 403)
+        self.assertEqual(self.client.post('/admin/', {}).status_code, 403)
 
     def test_callback_consumes_state_and_uses_plain_safe_redirect(self):
-        self.client.get('/oidc/authenticate/', {'next': '/bookings/my/'})
+        self.client.get('/oidc/authenticate/', {'next': '/profile.html'})
         session = self.client.session
         state = next(iter(session['oidc_states']))
         session['oidc_verified_exp'] = time.time() + 300
@@ -67,7 +67,7 @@ class SessionFlowTests(TestCase):
             self.user.backend = 'accounts.backends.KeycloakOIDCAuthenticationBackend'
             response = self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, '/bookings/my/')
+        self.assertEqual(response.url, '/profile.html')
         self.assertNotIn(state, self.client.session['oidc_states'])
         replay_resp = self.client.get('/oidc/callback/', {'state': state, 'code': 'test-code'})
         self.assertEqual(replay_resp.status_code, 400)

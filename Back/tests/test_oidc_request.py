@@ -5,7 +5,7 @@ from django.test import TestCase
 
 class OIDCRequestTests(TestCase):
     def test_code_flow_stores_state_nonce_and_pkce_verifier(self):
-        response = self.client.get('/oidc/authenticate/?next=/bookings/my/')
+        response = self.client.get('/oidc/authenticate/?next=/profile.html')
         self.assertEqual(response.status_code, 302)
         query = parse_qs(urlsplit(response.url).query)
         self.assertEqual(query['response_type'], ['code'])

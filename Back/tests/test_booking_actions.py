@@ -14,7 +14,7 @@ from bookings.models import AuditEvent, LoanJournal
 from bookings.services import create_booking, transition_booking
 from equipment.models import Category, Equipment, InventoryBatch
 from .session import login
-from .schema import SchemaTransactionTestCase
+from django.test import TransactionTestCase
 
 
 class BookingFixtures:
@@ -117,7 +117,9 @@ class BookingActionTests(BookingFixtures, TestCase):
         login(client, self.admin)
         url = f'/api/manage/loans/{loan.pk}/issue/'
         self.assertEqual(client.get(url).status_code, 405)
-        self.assertEqual(client.post(url).status_code, 403)
+        denied = client.post(url)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()['error'], 'Forbidden')
         token = client.get('/api/auth/csrf/').json()['csrf_token']
         self.assertEqual(client.post(url, '{}', content_type='application/json', HTTP_X_CSRFTOKEN=token).status_code, 200)
         self.assertEqual(client.post(url, '{}', content_type='application/json', HTTP_X_CSRFTOKEN=token).status_code, 400)
@@ -176,7 +178,7 @@ class BookingActionTests(BookingFixtures, TestCase):
         self.assertEqual((self.equipment.status, self.equipment.condition), ('repair', 'broken'))
 
 
-class BookingRaceTests(BookingFixtures, SchemaTransactionTestCase):
+class BookingRaceTests(BookingFixtures, TransactionTestCase):
     def race(self, actions):
         barrier = Barrier(len(actions))
         def run(action):

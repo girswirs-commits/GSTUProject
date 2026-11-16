@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from django.db import connections, transaction
-from .schema import SchemaTransactionTestCase
+from django.test import TransactionTestCase
 from copy import deepcopy
 from io import BytesIO, StringIO
 from uuid import uuid4
@@ -204,7 +204,7 @@ class CSVOutboxTests(TestCase):
 
 
 
-class WorkerLockTests(SchemaTransactionTestCase):
+class WorkerLockTests(TransactionTestCase):
     def test_worker_skips_user_locked_by_import(self):
         user = get_user_model().objects.create_user(email='locked@example.test')
         SyncJob.objects.create(user=user)
