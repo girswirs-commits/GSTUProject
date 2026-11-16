@@ -1,4 +1,4 @@
-# Отдельный project и volume: docker compose -p gstu-check -f compose.check.yaml ...
+# Изолированная БД. Запуск: docker compose -p gstu-check -f compose.check.yaml up --build --abort-on-container-exit --exit-code-from checks
 services:
   db:
     image: postgres:17.11-bookworm
@@ -13,7 +13,25 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  liquibase:
+    image: liquibase/liquibase:4.28.0
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./liquibase_migration:/liquibase/changelog:ro
+    working_dir: /liquibase/changelog
+    environment:
+      LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/gstu_check
+      LIQUIBASE_COMMAND_USERNAME: gstu_check
+      LIQUIBASE_COMMAND_PASSWORD: ${CHECK_DB_PASSWORD:?Set CHECK_DB_PASSWORD}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - >-
+        liquibase --changelog-file=db.changelog-master.yaml update;
+        liquibase --changelog-file=db.changelog-master.yaml update
   checks:
+    image: ${CHECK_IMAGE:-gstu-check:local}
     build:
       context: .
       dockerfile: Back/Dockerfile
@@ -24,13 +42,12 @@ services:
       POSTGRES_PASSWORD: ${CHECK_DB_PASSWORD:?Set CHECK_DB_PASSWORD}
       SECRET_KEY: ${CHECK_SECRET_KEY:?Set CHECK_SECRET_KEY}
     depends_on:
-      db:
-        condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
     command: >-
       sh -ec 'pip check;
               python manage.py check;
               python manage.py migrate --noinput;
-              python manage.py makemigrations --check --dry-run;
-              python manage.py test tests --noinput'
+              python manage.py test ${TEST_LABELS:-infra_tests tests} --noinput'
 volumes:
   check_data:
