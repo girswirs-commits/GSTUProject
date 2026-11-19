@@ -1,4 +1,4 @@
-import {tr, setText} from './i18n.js';
+import {tr, t, setText} from './i18n.js';
 import {api, query} from './api.js';
 import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup} from './ui.js';
 import {renderRequests} from './requests.js';
@@ -55,15 +55,96 @@ function renderUser(item) {
   const card = document.createElement('article'); card.className = 'card';
   card.innerHTML = `<h3>${escape(item.email)}</h3><p>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${tr(item.role==='admin'?'Администратор':'Пользователь')}</p><p>${tr(item.is_blocked ? 'Заблокирован' : 'Активен')} ${escape(item.blocked_reason || '')}</p>`;
   const form = document.createElement('form'); form.className = 'actions';
-  form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button>${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
-  form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
-    await api(`/api/manage/users/${encodeURIComponent(item.id)}/block/`, {method:'POST', body:{is_blocked:!item.is_blocked, blocked_reason:form.elements.blocked_reason?.value || ''}}); await load();
-  }); };
+  const isSelf = user && (String(item.id) === String(user.id) || (item.email && user.email && item.email.toLowerCase() === user.email.toLowerCase()));
+  if (isSelf && !item.is_blocked) {
+    form.innerHTML = `<button type="button" disabled title="${escape(t('Нельзя заблокировать собственную учётную запись'))}">${tr('Заблокировать')}</button><p class="form-message" role="status">${tr('Нельзя заблокировать собственную учётную запись')}</p>`;
+  } else {
+    form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button>${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
+    form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
+      await api(`/api/manage/users/${encodeURIComponent(item.id)}/block/`, {method:'POST', body:{is_blocked:!item.is_blocked, blocked_reason:form.elements.blocked_reason?.value || ''}}); await load();
+    }); };
+  }
   card.append(form); root.append(card);
 }
+const eventAction = action => {
+  const map = {
+    created: 'Создание брони',
+    issue: 'Выдача на руки',
+    return: 'Приёмка возврата',
+    cancel: 'Отмена брони',
+    auto_cancel: 'Автоотмена',
+    overdue: 'Просрочено',
+    block: 'Блокировка',
+    unblock: 'Разблокировка',
+    request_created: 'Создание заявки',
+    request_status: 'Смена статуса заявки',
+  };
+  return map[action] ? tr(map[action]) : escape(action);
+};
+
+const eventStatus = status => {
+  if (!status) return '—';
+  const map = {
+    active: 'Активен',
+    blocked: 'Заблокирован',
+    reserved: 'Ожидает выдачи',
+    issued: 'На руках',
+    overdue: 'Просрочено',
+    returned: 'Возвращено',
+    cancelled: 'Отменено',
+    pending: 'На рассмотрении',
+    approved: 'Одобрено',
+    in_progress: 'В работе',
+    completed: 'Завершено',
+    rejected: 'Отклонено',
+    failed: 'Не выполнено',
+  };
+  return map[status] ? tr(map[status]) : escape(status);
+};
+
+const eventTarget = event => {
+  if (event.loan_id) return tr('Бронь № {id}', {id: event.loan_id});
+  if (event.request_id) return tr('Заявка № {id}', {id: event.request_id});
+  if (event.target_user?.email) {
+    const fullName = [event.target_user.first_name, event.target_user.last_name].filter(Boolean).join(' ');
+    const display = fullName ? `${fullName} (${event.target_user.email})` : event.target_user.email;
+    return `${tr('Пользователь')}: ${escape(display)}`;
+  }
+  if (event.target_user_id) {
+    return `${tr('Пользователь')} (${escape(event.target_user_id.slice(0, 8))}…)`;
+  }
+  return '—';
+};
+
+const eventChange = event => {
+  if (!event.previous_status && !event.new_status) return '—';
+  const prev = event.previous_status ? eventStatus(event.previous_status) : '—';
+  const next = event.new_status ? eventStatus(event.new_status) : '—';
+  return `${prev} → ${next}`;
+};
+
+const eventDetails = details => {
+  if (!details || typeof details !== 'object') {
+    return details ? escape(String(details)) : '—';
+  }
+  const parts = [];
+  if (details.reason) {
+    parts.push(`${tr('Причина')}: ${escape(details.reason)}`);
+  }
+  if (details.comment) {
+    parts.push(`${tr('Комментарий')}: ${escape(details.comment)}`);
+  }
+  for (const [key, value] of Object.entries(details)) {
+    if (key !== 'reason' && key !== 'comment' && value !== null && value !== undefined && value !== '') {
+      parts.push(`${escape(key)}: ${escape(typeof value === 'object' ? JSON.stringify(value) : String(value))}`);
+    }
+  }
+  return parts.length ? parts.join('<br>') : '—';
+};
+
 function renderEvents(events) {
   if (!events.length) { message(notice, 'Событий пока нет.'); return; }
-  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${escape(event.action)}</td><td>${escape(event.actor?.email || event.actor?.id || 'Система')}</td><td>${escape(event.loan_id ? `Бронь № ${event.loan_id}` : event.target_user_id || '')}</td><td>${escape(event.previous_status || '')} -> ${escape(event.new_status || '')}</td><td>${escape(typeof event.details === 'object' ? JSON.stringify(event.details) : event.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${escape(event.actor?.email || event.actor?.id || tr('Система'))}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function renderSync(jobs) {
   const form = document.createElement('form'); form.className = 'widget-card';

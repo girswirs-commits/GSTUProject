@@ -4,6 +4,7 @@ button, input, select, textarea { font: inherit; }
 button, select, input, textarea { border: 1px solid #bfc9d7; border-radius: 6px; padding: 9px 12px; background: #fff; color: #222; }
 button:hover { border-color: #1a73e8; }
 button:disabled { cursor: wait; opacity: .55; }
+.actions button:disabled:not([aria-busy="true"]) { cursor: not-allowed; opacity: .5; }
 :focus-visible { outline: 3px solid #78aff4; outline-offset: 3px; }
 .header-container { max-width: 1280px; flex-wrap: wrap; }
 .header-controls, .header-right { flex-wrap: wrap; }

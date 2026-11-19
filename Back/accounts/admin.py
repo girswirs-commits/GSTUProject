@@ -37,8 +37,13 @@ class UserAdmin(admin.ModelAdmin):
     @admin.action(description='Заблокировать выбранных пользователей')
     def block_users(self, request, queryset):
         from bookings.services import set_blocked
+        from django.core.exceptions import ValidationError
+        from django.contrib import messages
         for user in queryset:
-            set_blocked(user.pk, actor=request.user, is_blocked=True, reason='Блокировка через панель администратора')
+            try:
+                set_blocked(user.pk, actor=request.user, is_blocked=True, reason='Блокировка через панель администратора')
+            except ValidationError as exc:
+                self.message_user(request, f'Ошибка для {user.email}: {" ".join(exc.messages)}', level=messages.ERROR)
 
     @admin.action(description='Разблокировать выбранных пользователей')
     def unblock_users(self, request, queryset):

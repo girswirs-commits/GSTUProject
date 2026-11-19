@@ -117,6 +117,8 @@ def admin_block_user(request, user_id):
     blocked = payload.get('is_blocked', True)
     if not isinstance(blocked, bool):
         raise ValidationError('is_blocked должен быть boolean.')
+    if blocked and str(request.user.pk) == str(user_id):
+        raise ValidationError('Нельзя заблокировать собственную учётную запись')
     user = set_blocked(user_id, actor=request.user, is_blocked=blocked, reason=text_field(payload, 'blocked_reason'))
     return JsonResponse({'status': 'success', 'detail': 'Блокировка пользователя обновлена',
                          'user_id': str(user.pk), 'is_blocked': user.is_blocked,
@@ -162,7 +164,7 @@ def admin_list_users(request):
 @api_errors
 def admin_events(request):
     from bookings.models import AuditEvent
-    events = AuditEvent.objects.select_related('actor').order_by('-id')
+    events = AuditEvent.objects.select_related('actor', 'target_user').order_by('-id')
     if request.GET.get('action'):
         events = events.filter(action=request.GET['action'])
     if request.GET.get('loan_id'):
@@ -176,6 +178,8 @@ def admin_events(request):
     return JsonResponse([{'id': e.pk, 'action': e.action,
                           'actor': {'id': str(e.actor_id), 'email': e.actor.email} if e.actor_id else None,
                           'loan_id': e.loan_id, 'target_user_id': str(e.target_user_id) if e.target_user_id else None,
+                          'target_user': {'id': str(e.target_user_id), 'email': e.target_user.email,
+                                          'first_name': e.target_user.first_name, 'last_name': e.target_user.last_name} if e.target_user else None,
                           'request_id': e.request_id, 'previous_status': e.previous_status, 'new_status': e.new_status,
                           'created_at': e.created_at.isoformat(), 'details': e.details} for e in events], safe=False)
 

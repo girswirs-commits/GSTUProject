@@ -31,7 +31,8 @@ def api_admin_required(view_func):
     """
     Проверяет наличие активной сессии и роли администратора-лаборанта ('admin').
     Если сессии нет -> 401.
-    Если пользователь обычный студент/преподаватель -> 403 Forbidden.
+    Если пользователь заблокирован -> 403 'Учётная запись заблокирована'.
+    Если пользователь обычный студент/преподаватель -> 403 'Недостаточно прав'.
     """
     @wraps(view_func)
     def _wrapped_view(request, *args, **kwargs):
@@ -41,10 +42,15 @@ def api_admin_required(view_func):
                 'detail': 'Требуется авторизация в системе',
                 'login_url': '/accounts/login/'
             }, status=401)
-        if getattr(request.user, 'role', '') != 'admin' or request.user.is_blocked:
+        if getattr(request.user, 'is_blocked', False):
             return JsonResponse({
                 'error': 'Forbidden',
-                'detail': 'Доступ разрешён только администраторам кафедры'
+                'detail': 'Учётная запись заблокирована'
+            }, status=403)
+        if getattr(request.user, 'role', '') != 'admin':
+            return JsonResponse({
+                'error': 'Forbidden',
+                'detail': 'Недостаточно прав'
             }, status=403)
         return view_func(request, *args, **kwargs)
     return _wrapped_view
