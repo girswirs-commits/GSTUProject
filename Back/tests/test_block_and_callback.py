@@ -1,8 +1,11 @@
 import time
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.db import connections
+from django.test import TestCase, TransactionTestCase
 
 from accounts.roles import ADMIN_GROUP
 from bookings.services import set_blocked
@@ -115,3 +118,41 @@ class BlockAndCallbackTests(TestCase):
         # Успешный вход -> 302 на профиль
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/profile.html')
+
+
+class ConcurrentAdminBlockTests(TransactionTestCase):
+    def race(self, actions):
+        barrier = Barrier(len(actions))
+
+        def run(action):
+            try:
+                barrier.wait(timeout=5)
+                action()
+                return 'ok'
+            except ValidationError:
+                return 'rejected'
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(actions)) as pool:
+            futures = [pool.submit(run, action) for action in actions]
+            return [f.result(timeout=15) for f in futures]
+
+    def test_concurrent_admin_mutual_blocks_do_not_deadlock_and_keep_one_active(self):
+        admin1 = User.objects.create_user(email='concurrent_admin1@example.test', role='admin')
+        admin2 = User.objects.create_user(email='concurrent_admin2@example.test', role='admin')
+
+        # admin1 пытается заблокировать admin2, а admin2 одновременно пытается заблокировать admin1
+        results = self.race([
+            lambda: set_blocked(admin2.pk, actor=admin1, is_blocked=True),
+            lambda: set_blocked(admin1.pk, actor=admin2, is_blocked=True),
+        ])
+
+        # Ровно один запрос должен завершиться успешно ('ok'),
+        # а второй отклониться ('rejected' с ValidationError о защите последнего активного администратора)
+        self.assertEqual(results.count('ok'), 1)
+        self.assertEqual(results.count('rejected'), 1)
+
+        # Проверяем, что в базе остался ровно один активный администратор
+        active_admins = User.objects.filter(role='admin', is_blocked=False).count()
+        self.assertEqual(active_admins, 1)

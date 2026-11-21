@@ -144,7 +144,7 @@ const eventDetails = details => {
 
 function renderEvents(events) {
   if (!events.length) { message(notice, 'Событий пока нет.'); return; }
-  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${escape(event.actor?.email || event.actor?.id || tr('Система'))}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${event.actor?.email || event.actor?.id ? escape(event.actor.email || event.actor.id) : tr('Система')}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function renderSync(jobs) {
   const form = document.createElement('form'); form.className = 'widget-card';

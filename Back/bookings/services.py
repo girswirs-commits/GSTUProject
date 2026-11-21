@@ -125,21 +125,29 @@ def transition_booking(pk, *, actor, action, condition='ok'):
 def set_blocked(user_id, *, actor, is_blocked, reason=None):
     if actor is not None:
         require_admin(actor)
-    user = get_user_model().objects.select_for_update(no_key=True).get(pk=user_id)
-    if is_blocked:
-        if actor is not None and str(actor.pk) == str(user.pk):
-            raise ValidationError('Нельзя заблокировать собственную учётную запись')
-        if user.role == 'admin':
-            # Защита последнего активного администратора от блокировки с детерминированным порядком блокировок
-            list(get_user_model().objects.select_for_update().filter(role='admin').order_by('pk'))
-            remaining_active_admins = (
-                get_user_model().objects
-                .filter(role='admin', is_blocked=False)
-                .exclude(pk=user.pk)
-                .count()
-            )
-            if remaining_active_admins < 1:
-                raise ValidationError('Нельзя заблокировать последнего активного администратора')
+    User = get_user_model()
+    if is_blocked and actor is not None and str(actor.pk) == str(user_id):
+        raise ValidationError('Нельзя заблокировать собственную учётную запись')
+
+    target_role = User.objects.filter(pk=user_id).values_list('role', flat=True).first()
+    if target_role is None:
+        raise User.DoesNotExist(f'Пользователь с id {user_id} не найден')
+
+    if is_blocked and target_role == 'admin':
+        # Защита от дедлока: при одновременной блокировке нескольких администраторов
+        # сначала детерминированно захватываем блокировки всех администраторов по возрастанию pk
+        list(User.objects.select_for_update().filter(role='admin').order_by('pk'))
+        user = User.objects.get(pk=user_id)
+        remaining_active_admins = (
+            User.objects
+            .filter(role='admin', is_blocked=False)
+            .exclude(pk=user.pk)
+            .count()
+        )
+        if remaining_active_admins < 1:
+            raise ValidationError('Нельзя заблокировать последнего активного администратора')
+    else:
+        user = User.objects.select_for_update(no_key=True).get(pk=user_id)
 
     previous = 'blocked' if user.is_blocked else 'active'
     user.is_blocked, user.blocked_reason = is_blocked, reason if is_blocked else None

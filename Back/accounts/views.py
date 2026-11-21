@@ -66,7 +66,7 @@ class CustomOIDCCallbackView(OIDCAuthenticationCallbackView):
 
         params = {
             'client_id': settings.OIDC_RP_CLIENT_ID,
-            'post_logout_redirect_uri': settings.APP_ORIGIN + '/accounts/login/',
+            'post_logout_redirect_uri': settings.APP_ORIGIN + '/',
         }
         if id_token:
             params['id_token_hint'] = id_token
