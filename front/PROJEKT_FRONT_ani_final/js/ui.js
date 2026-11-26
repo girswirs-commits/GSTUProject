@@ -75,10 +75,21 @@ export async function action(button, target, callback) {
   try { await callback(); } catch (error) { showError(target, error); }
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
+// Клик по backdrop закрывает окно; перетаскивание из содержимого не закрывает.
+export function closeOnBackdrop(element, close = () => element.close()) {
+  let startedOutside = false;
+  const outside = event => {
+    const rect = element.getBoundingClientRect();
+    return event.target === element && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
+  };
+  element.onpointerdown = event => { startedOutside = outside(event); };
+  element.onclick = event => { if (startedOutside && outside(event)) close(); startedOutside = false; };
+}
 export function dialog(title, html, translateTitle = true) {
   const element = $('#detail-dialog');
   element.innerHTML = `<header><div class="breadcrumb">${tr('Каталог')}</div><h1 id="dialog-title">${translateTitle ? tr(title) : escape(title)}</h1><button type="button" class="close dialog-close" data-i18n-label="Закрыть">×</button></header>${html}`;
   $('.dialog-close', element).onclick = () => element.close();
+  closeOnBackdrop(element);
   translatePage(element);
   if (!element.open) element.showModal();
   return element;

@@ -1,10 +1,13 @@
 import {api} from './api.js';
-import {$, escape, imageMarkup, message, showError} from './ui.js';
+import {$, escape, imageMarkup, message, showError, closeOnBackdrop} from './ui.js';
 import {tr, t, setText, currentLanguage, translatePage} from './i18n.js';
 import {playDinoAnimation, stopDinoAnimation} from './dino-animation.js';
+let releaseBooking = () => {};
 const isoDay = value => `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`;
-export function openBooking(item, batch, user, onChange) {
-  const modal = $('#booking-modal'); stopDinoAnimation();
+export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
+  const modal = $('#booking-modal');
+  releaseBooking();
+  stopDinoAnimation();
   const today = isoDay(new Date()), limit = user?.role === 'admin' ? 14 : 3;
   let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), pending = false, selecting = 'start';
   const blocked = user?.is_blocked || (!batch && ['repair','blacklist','maintenance','written_off'].includes(item.technical_status || item.status));
@@ -20,6 +23,7 @@ export function openBooking(item, batch, user, onChange) {
   const form = $('#booking-form',modal), start = form.elements.start_time, end = form.elements.due_time;
   const confirm = $('#confirm-booking',form), notice = $('.form-message',form);
   const close = () => { stopDinoAnimation(); modal.close(); }; $('#close-booking',modal).onclick = $('#cancel-booking',modal).onclick = close;
+  closeOnBackdrop(modal, close);
   const intervalDates = (item.reserved_intervals || []).map(i => [new Date(i.start_time),new Date(i.due_time)]);
   const periodDays = () => Math.round((Date.parse(end.value)-Date.parse(start.value))/86400000)+1;
   const validPeriod = () => start.value >= today && end.value >= start.value && periodDays() <= limit;
@@ -74,14 +78,19 @@ export function openBooking(item, batch, user, onChange) {
       if(form.isConnected){
         form.innerHTML=`<div class="booking-result" role="status"><p class="booking-confirmation"></p><a href="/profile.html" class="book">${tr('Открыть мои брони')}</a></div>`;
         message($('.booking-confirmation',form),result.detail||'Бронь создана сервером.',false,{},Boolean(result.detail));
-        if(modal.open)playDinoAnimation(modal,$('.booking-result',form));
+        if(modal.open){ $('#close-booking',modal).focus({preventScroll:true}); playDinoAnimation(modal); }
       }
       await onChange();
+      if(!modal.open && form.isConnected && document.activeElement===document.body)onClosed();
     }catch(error){if(form.isConnected)showError(notice,error);}
     finally{pending=false;if(confirm.isConnected){confirm.removeAttribute('aria-busy');update();}}
   };
   const onLanguage=()=>{if(form.isConnected&&confirm.isConnected)update();};document.addEventListener('languagechange',onLanguage);
+  releaseBooking=()=>document.removeEventListener('languagechange',onLanguage);
   modal.oncancel=stopDinoAnimation;
-  modal.onclose=()=>{stopDinoAnimation();document.removeEventListener('languagechange',onLanguage);};
+  modal.onclose=()=>{
+    if(modal.open)return;
+    stopDinoAnimation();releaseBooking();onClosed();
+  };
   translatePage(modal);update();if(!modal.open)modal.showModal();
 }

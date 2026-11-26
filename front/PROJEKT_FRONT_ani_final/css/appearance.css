@@ -43,12 +43,6 @@
 .modal-w .gallery figcaption button { padding: 5px; font-size: 10px; }
 .modal-w input[type=file] { max-width: 100%; width: 100%; }
 .modal-w .booking-result { overflow-wrap: anywhere; }
-#dino-layer { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; pointer-events: none; overflow: hidden; }
-#dino-layer::backdrop { background: transparent; pointer-events: none; }
-#dino-container.run-from-right { animation: dinoReturn 2.5s linear forwards; }
-@keyframes dinoReturn { from { left: 100vw; } to { left: -750px; } }
-#final-dino-container img { width: 100%; height: auto; display: block; }
-#dino-layer #final-dino-container { right: 15%; max-width: 80vw; }
 body.dark-theme .modal-w { background: #1e1e1e; color: #e0e0e0; border-color: #333; }
 body.dark-theme .modal-w .viewer, body.dark-theme .modal-w .booking-item-info, body.dark-theme .modal-w .close, body.dark-theme .modal-w .info-box { background: #2a2a2a; color: #c9c9c9; }
 body.dark-theme .modal-w .warning { background: #423c24; color: #ede3b6; }
