@@ -56,3 +56,13 @@ test('повторный вход сохраняет refresh и безопасн
   assert.equal(new URL(loginURL(), location.origin).searchParams.get('next'), '/index.html');
   delete globalThis.location;
 });
+
+test('проверка блокировки явно обходит HTTP-кеш и сохраняет cookie сессии', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/auth/me/');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.credentials, 'include');
+    return Response.json({is_blocked:true,blocked_reason:'Причина API'});
+  };
+  assert.equal((await api('/api/auth/me/',{cache:'no-store'})).is_blocked,true);
+});

@@ -1,16 +1,18 @@
 import {api} from './api.js';
 import {$, escape, imageMarkup, message, showError, closeOnBackdrop} from './ui.js';
 import {tr, t, setText, currentLanguage, translatePage} from './i18n.js';
-import {playDinoAnimation, stopDinoAnimation} from './dino-animation.js';
+import {playDinoAnimation, playBlockedDinoAnimation, stopDinoAnimation} from './dino-animation.js';
 let releaseBooking = () => {};
 const isoDay = value => `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`;
 export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
   const modal = $('#booking-modal');
   releaseBooking();
   stopDinoAnimation();
-  const today = isoDay(new Date()), limit = user?.role === 'admin' ? 14 : 3;
-  let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), pending = false, selecting = 'start';
-  const blocked = user?.is_blocked || (!batch && ['repair','blacklist','maintenance','written_off'].includes(item.technical_status || item.status));
+  const today = isoDay(new Date());
+  let limit = user?.role === 'admin' ? 14 : 3;
+  let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), pending = true, selecting = 'start';
+  let accountBlocked = false, verificationFailed = false;
+  const blocked = (!batch && ['repair','blacklist','maintenance','written_off'].includes(item.technical_status || item.status));
   modal.innerHTML = `<header><h1 id="booking-dialog-title">${tr('Бронирование')}</h1><p class="subtitle">${tr('Выберите период')}</p><button class="close" id="close-booking" type="button" data-i18n-label="Закрыть">×</button></header>
   <div class="booking-item-info">${imageMarkup(item.main_image_url, item.name, 'booking-img')}<div class="info-text"><h2>${escape(item.name)}</h2><p>${batch ? tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity}) : `${tr('Инв. №')} ${escape(item.serial_num)}`}</p></div></div>
   <form id="booking-form"><div class="date-inputs"><label>${tr('Дата получения')}<input id="date-start" type="text" readonly data-i18n-placeholder="Выберите дату"><input name="start_time" type="hidden"></label><label>${tr('Дата возврата')}<input id="date-end" type="text" readonly data-i18n-placeholder="Выберите дату"><input name="due_time" type="hidden"></label></div>
@@ -32,7 +34,7 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
     $('#date-start',form).value=displayDate(start.value);$('#date-end',form).value=displayDate(end.value);
     if (start.value && end.value) setText($('#date-duration',modal),'Период: {start} -> {end}',{start:start.value,end:end.value});
     else setText($('#date-duration',modal),'Даты не выбраны');
-    confirm.disabled = pending || blocked || !start.value || !end.value || !validPeriod() || !$('#agree-rules',form).checked;
+    confirm.disabled = pending || blocked || accountBlocked || verificationFailed || !start.value || !end.value || !validPeriod() || !$('#agree-rules',form).checked;
     renderCalendar();
   }
   function renderCalendar() {
@@ -62,10 +64,18 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
   $('#date-start',form).onclick=()=>{selecting='start';$('.cal-day:not(:disabled)',form)?.focus();};
   $('#date-end',form).onclick=()=>{selecting='end';$('.cal-day:not(:disabled)',form)?.focus();};
   form.oninput=update;
-  if(blocked) {
-    notice.classList.add('reason-box');
-    message(notice,user?.is_blocked?'Бронирование заблокировано':'Этот прибор сейчас недоступен для бронирования.',true);
-    if(user?.blocked_reason) {const reason=document.createElement('p');reason.textContent=user.blocked_reason;notice.append(reason);}
+  function showBlocked(account) {
+    accountBlocked=true;pending=true;form.classList.add('booking-blocked');message(notice);update();
+    $('#close-booking',modal).focus({preventScroll:true});
+    playBlockedDinoAnimation(modal,()=>{
+      if(!form.isConnected)return;
+      pending=false;notice.classList.add('reason-box');
+      message(notice,'Бронирование заблокировано',true);
+      const reason=document.createElement('p');
+      if(account.blocked_reason)reason.textContent=account.blocked_reason;
+      else setText(reason,'Обратитесь на кафедру');
+      notice.append(reason);update();
+    });
   }
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -82,8 +92,18 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
       }
       await onChange();
       if(!modal.open && form.isConnected && document.activeElement===document.body)onClosed();
-    }catch(error){if(form.isConnected)showError(notice,error);}
-    finally{pending=false;if(confirm.isConnected){confirm.removeAttribute('aria-busy');update();}}
+    }catch(error){
+      if(!form.isConnected || !modal.open)return;
+      if([400,403].includes(error.status)){
+        try{
+          const account=await api('/api/auth/me/',{cache:'no-store'});
+          if(!form.isConnected || !modal.open)return;
+          if(account.is_blocked===true){showBlocked(account);return;}
+        }catch(checkError){if(checkError.status===401)error=checkError;}
+      }
+      if(form.isConnected && modal.open)showError(notice,error);
+    }
+    finally{if(!accountBlocked)pending=false;if(confirm.isConnected){confirm.removeAttribute('aria-busy');update();}}
   };
   const onLanguage=()=>{if(form.isConnected&&confirm.isConnected)update();};document.addEventListener('languagechange',onLanguage);
   releaseBooking=()=>document.removeEventListener('languagechange',onLanguage);
@@ -93,4 +113,15 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
     stopDinoAnimation();releaseBooking();onClosed();
   };
   translatePage(modal);update();if(!modal.open)modal.showModal();
+  message(notice,'Загрузка…');
+  // Снимок session() в каталоге мог устареть. Проверяем именно эту попытку.
+  api('/api/auth/me/',{cache:'no-store'}).then(account=>{
+    if(!form.isConnected || !modal.open)return;
+    if(account.is_blocked===true){showBlocked(account);return;}
+    limit=account.role==='admin'?14:3;
+    message(notice,blocked?'Этот прибор сейчас недоступен для бронирования.':'',blocked);
+  }).catch(error=>{
+    if(!form.isConnected || !modal.open)return;
+    verificationFailed=true;showError(notice,error);
+  }).finally(()=>{if(!accountBlocked)pending=false;if(form.isConnected)update();});
 }

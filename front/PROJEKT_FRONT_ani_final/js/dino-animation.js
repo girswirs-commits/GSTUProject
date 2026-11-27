@@ -1,27 +1,27 @@
-// Сцены запускаются только после подтверждённого POST /api/bookings/.
+// Успех и подтверждённая API блокировка имеют разные декоративные сцены.
 let cleanup = () => {};
 export function stopDinoAnimation() {
   const stop = cleanup;
   cleanup = () => {};
   stop();
 }
-export function playDinoAnimation(modal) {
+function createScene(modal, kind, onComplete = () => {}) {
   stopDinoAnimation();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  if (!modal.open || motion.matches) return;
+  if (!modal.open || motion.matches) { onComplete(); return null; }
 
   // Потомки native dialog уже находятся в top layer. Отдельный popover не нужен.
   const layer = document.createElement('div');
   layer.id = 'dino-layer';
   layer.setAttribute('aria-hidden', 'true');
-  layer.innerHTML = '<div id="dino-container"><img src="image/animation/Dino.gif" alt=""></div><div id="final-dino-container" hidden><img src="image/animation/Dino_with_Button.png" alt=""></div>';
+  layer.innerHTML = kind === 'success'
+    ? '<div id="dino-container"><img src="image/animation/Dino.gif" alt=""></div>'
+    : '<div id="final-dino-container"><img src="image/animation/Dino_with_Button.png" alt=""></div>';
   modal.append(layer);
-  const dino = layer.querySelector('#dino-container');
-  const final = layer.querySelector('#final-dino-container');
-  const finalImage = final.querySelector('img');
   const animations = new Set();
   const originalStyle = modal.getAttribute('style');
   let active = true;
+  const resources = [];
   const stopForKeyboard = event => { if (event.key === 'Tab') stopDinoAnimation(); };
   const stopForFocus = () => stopDinoAnimation();
   cleanup = () => {
@@ -36,12 +36,14 @@ export function playDinoAnimation(modal) {
     window.removeEventListener('resize', stopDinoAnimation);
     modal.removeEventListener('keydown', stopForKeyboard);
     modal.removeEventListener('focusin', stopForFocus);
+    resources.forEach(url => URL.revokeObjectURL(url));
+    onComplete();
   };
   motion.addEventListener('change', stopDinoAnimation);
   window.addEventListener('resize', stopDinoAnimation);
   modal.addEventListener('keydown', stopForKeyboard);
   modal.addEventListener('focusin', stopForFocus);
-  modal.dataset.bookingAnimation = 'success';
+  modal.dataset.bookingAnimation = kind;
   modal.dataset.dinoPhase = 'loading';
 
   const animate = (element, frames, duration, easing = 'linear') => {
@@ -50,12 +52,17 @@ export function playDinoAnimation(modal) {
     return animation.finished;
   };
   const phase = name => { modal.dataset.dinoPhase = name; };
+  return {layer, animate, phase, resources, get active() { return active; }};
+}
+
+export function playDinoAnimation(modal) {
+  const scene = createScene(modal, 'success');
+  if (!scene) return;
+  const {layer, animate, phase} = scene;
+  const dino = layer.querySelector('#dino-container');
   async function run() {
-    // Не расходуем время сцены на загрузку картинки, особенно на телефоне.
-    const finalGif = new Image();
-    finalGif.src = 'image/animation/Dino_with_Button.gif';
-    await Promise.all([dino.querySelector('img').decode(), finalImage.decode(), finalGif.decode()]);
-    if (!active) return;
+    await dino.querySelector('img').decode();
+    if (!scene.active) return;
     const rect = modal.getBoundingClientRect();
     // left двигает настоящее окно. transform сделал бы его containing block
     // для fixed-сцены и увёз бы вместе с окном самого динозавра.
@@ -66,33 +73,53 @@ export function playDinoAnimation(modal) {
     const runFrame = x => ({transform:`translate(${x}px, -50%)`});
     phase('approach');
     await animate(dino, [runFrame(-width), runFrame(contact)], 2000, 'ease-in');
-    if (!active) return;
+    if (!scene.active) return;
     phase('carry');
     await Promise.all([
       animate(modal, [{left:`${rect.x}px`}, {left:`${outside}px`}], 3000),
       animate(dino, [runFrame(contact), runFrame(contact + outside - rect.x)], 3000)
     ]);
-    if (!active) return;
+    if (!scene.active) return;
     phase('return');
     dino.classList.add('face-left');
     await Promise.all([
       animate(modal, [{left:`${outside}px`}, {left:`${rect.x}px`}], 2500),
       animate(dino, [runFrame(innerWidth), runFrame(-width)], 2500)
     ]);
-    if (!active) return;
-    dino.hidden = true;
-    final.hidden = false;
-    phase('final-enter');
-    await animate(final, [{transform:'translateY(calc(100% + 50px))'}, {transform:'translateY(0)'}], 1500, 'ease-out');
-    if (!active) return;
-    phase('final');
-    finalImage.src = finalGif.src;
-    await animate(final, [{opacity:1}, {opacity:1}], 2500);
-    if (!active) return;
-    phase('final-exit');
-    await animate(final, [{transform:'translateY(0)'}, {transform:'translateY(calc(100% + 50px))'}], 1500, 'ease-in');
-    if (active) stopDinoAnimation();
+    if (scene.active) stopDinoAnimation();
   }
   // Отмена закрытием окна нормальна; при ошибке картинки остаётся результат API.
-  run().catch(() => { if (active) stopDinoAnimation(); });
+  run().catch(() => { if (scene.active) stopDinoAnimation(); });
+}
+
+// В исходном GIF 10 кадров по 30 ms, без loop-extension.
+const BUTTON_PRESS_MS = 300;
+export function playBlockedDinoAnimation(modal, onComplete) {
+  const scene = createScene(modal, 'blocked', onComplete);
+  if (!scene) return;
+  const {layer, animate, phase, resources} = scene;
+  const final = layer.querySelector('#final-dino-container');
+  const image = final.querySelector('img');
+  async function run() {
+    // Загружаем байты заранее, но не запускаем однократный GIF за пределами экрана.
+    const response = await fetch('image/animation/Dino_with_Button.gif');
+    if (!response.ok) throw new Error('Dino image unavailable');
+    const blob = await response.blob();
+    await image.decode();
+    if (!scene.active) return;
+    phase('blocked-enter');
+    await animate(final, [{transform:'translateY(calc(100% + 50px))'}, {transform:'translateY(0)'}], 1500, 'ease-out');
+    if (!scene.active) return;
+    // Новый URL на каждую попытку перезапускает одноразовый GIF из браузерного кеша.
+    const url = URL.createObjectURL(blob);
+    resources.push(url);
+    image.src = url;
+    await image.decode();
+    if (!scene.active) return;
+    phase('blocked-press');
+    await animate(final, [{opacity:1}, {opacity:1}], BUTTON_PRESS_MS);
+    if (scene.active) stopDinoAnimation();
+  }
+  // При отмене, reduced-motion или ошибке картинки запрет остаётся доступен.
+  run().catch(() => { if (scene.active) stopDinoAnimation(); });
 }

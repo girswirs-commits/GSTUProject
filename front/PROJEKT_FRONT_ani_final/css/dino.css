@@ -1,4 +1,4 @@
-#booking-modal:has(.booking-result) { animation: none; }
+#booking-modal:has(.booking-result, .booking-blocked) { animation: none; }
 
 /* Сцена внутри native dialog: fixed-потомки привязаны к viewport. */
 #booking-modal[data-booking-animation] {
@@ -33,3 +33,5 @@
   transform: translateY(calc(100% + 50px));
 }
 #dino-layer [hidden] { display: none; }
+
+.booking-blocked > :not(.form-message):not(.booking-actions) { display: none; }

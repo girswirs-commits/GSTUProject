@@ -17,7 +17,7 @@ export function loginURL(serverURL) {
   target.searchParams.set('next', next);
   return target.pathname + target.search;
 }
-export async function api(path, {method = 'GET', body, signal} = {}) {
+export async function api(path, {method = 'GET', body, signal, cache} = {}) {
   const headers = {Accept: 'application/json'};
   if (!['GET', 'HEAD'].includes(method)) {
     const csrf = await api('/api/auth/csrf/');
@@ -29,7 +29,7 @@ export async function api(path, {method = 'GET', body, signal} = {}) {
     }
   }
   let response;
-  try { response = await fetch(path, {method, body, headers, signal, credentials: 'include'}); }
+  try { response = await fetch(path, {method, body, headers, signal, cache, credentials: 'include'}); }
   catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new ApiError('Нет соединения с сервером. Проверьте подключение и повторите действие.', 0);

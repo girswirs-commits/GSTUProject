@@ -21,7 +21,8 @@ const server = http.createServer(async (req, res) => {
   const page = await browser.newPage({viewport:{width:1280,height:900}});
   try {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
-    let bookingGate = null;
+    let bookingGate = null, meGate = null, failMe = false, networkBooking = false, blockOnPost = false;
+    let failureStatus = 400;
     let user = null, expired = false, failBooking = false, bookingCalls = 0, calls = [], images = [], documents = [];
     let loan = {id:10,item_name:'Плата',serial_num:'UNO-001',quantity:1,start_time:'2026-11-20T09:00:00Z',due_time:'2026-11-21T09:00:00Z',status:'reserved',status_display:'Ожидает выдачи',user:{id:'user-id',email:'student@example.test',group_name:'ИТ-31'}};
     const intervalStart=new Date(new Date().getFullYear(),new Date().getMonth(),2,9);
@@ -37,7 +38,7 @@ const server = http.createServer(async (req, res) => {
       if (method !== 'GET') assert.equal(req.headers()['x-csrftoken'], 'csrf-fixture');
       if (expired && ['/api/auth/me/', '/api/bookings/'].includes(endpoint)) return json({detail:'Срок подтверждения входа истёк.',login_url:'/accounts/login/?refresh=1'},401);
       if (endpoint === '/api/auth/csrf/') return json({csrf_token:'csrf-fixture'});
-      if (endpoint === '/api/auth/me/') return user ? json(user) : json({detail:'Требуется авторизация'},401);
+      if (endpoint === '/api/auth/me/') { if(meGate)await meGate;if(failMe)return route.abort('failed');return user ? json(user) : json({detail:'Требуется авторизация'},401); }
       if (endpoint === '/api/auth/logout/') {user=null; return json({logout_url:'/index.html'});}
       if (endpoint === '/api/categories/') return json([{id:1,name:'Платы'}]);
       if (endpoint === '/api/equipment/') return json(url.searchParams.get('search')==='пусто' ? [] : equipment);
@@ -47,8 +48,11 @@ const server = http.createServer(async (req, res) => {
         bookingCalls++;
         if(bookingGate) await bookingGate;
         await new Promise(resolve => setTimeout(resolve,100));
+        if(networkBooking)return route.abort('failed');
+        if(blockOnPost){user.is_blocked=true;user.blocked_reason='Блокировка между проверкой и POST';}
+        if(user?.is_blocked)return json({detail:'Действие недоступно'},403);
         if (!user) return json({detail:'Требуется авторизация'},401);
-        if (failBooking) return json({detail:'Выбранный период занят'},400);
+        if (failBooking) return json({detail:'Выбранный период занят'},failureStatus);
         return json({detail:'Бронь создана сервером',booking:{id:10}},201);
       }
       if (endpoint === '/api/bookings/my/') return json(loan.user.id === user?.id ? [loan] : []);
@@ -114,7 +118,7 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#confirm-booking').isDisabled(),true);
     await page.locator('#agree-rules').check();
     await page.screenshot({path:'/tmp/gstu-ui-restored-booking.png',fullPage:false,animations:'disabled'});
-    await page.locator('#confirm-booking').click();
+    assert.equal(await page.locator('#confirm-booking').isDisabled(),true);
     await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
     assert.match(await page.getByRole('link',{name:'Войти через Keycloak'}).getAttribute('href'),/^\/accounts\/login\/\?refresh=1&next=/);
     await page.locator('#close-booking').click();
@@ -179,8 +183,13 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#dino-layer').evaluate(el=>el.parentElement.id),'booking-modal');
     assert.equal(await page.locator('[popover]').count(),0);
     await phase('carry');
-    await page.waitForFunction(x => document.querySelector('#booking-modal').getBoundingClientRect().x > x + 100, initial.modal.x);
-    const carried = await scene();
+    const carried = await (await page.waitForFunction(x => {
+      const modal=document.querySelector('#booking-modal'),dino=document.querySelector('#dino-container'),layer=document.querySelector('#dino-layer');
+      if(!dino)return false;
+      const m=modal.getBoundingClientRect(),d=dino.getBoundingClientRect(),l=layer.getBoundingClientRect();
+      return modal.dataset.dinoPhase==='carry' && m.x>x+100 && d.right>0 && d.x<innerWidth
+        ? {modal:m.toJSON(),dino:d.toJSON(),layer:l.toJSON(),viewport:innerWidth} : false;
+    }, initial.modal.x)).jsonValue();
     assert.ok(carried.modal.x > initial.modal.x+100, 'Двигается вся поверхность native dialog');
     assert.ok(carried.dino.right > 0 && carried.dino.x < carried.viewport, 'Бегущий Dino виден');
     assert.equal(carried.layer.x,0, 'Сцена не уезжает второй раз вместе с окном');
@@ -188,18 +197,11 @@ const server = http.createServer(async (req, res) => {
     await phase('return');
     await page.waitForFunction(() => document.querySelector('#booking-modal').getBoundingClientRect().x < innerWidth - 100);
     await page.screenshot({path:path.join(dinoScreenshotDir,'ui-return.png')});
-    await phase('final-enter');
-    assert.match(await page.locator('#final-dino-container img').getAttribute('src'),/\.png$/);
-    await phase('final');
-    const returned = await scene();
-    assert.ok(Math.abs(returned.modal.x-initial.modal.x)<1);
-    const finalBox = await page.locator('#final-dino-container').boundingBox();
-    assert.ok(finalBox.y>=0 && finalBox.y+finalBox.height>0 && finalBox.y<900);
-    assert.match(await page.locator('#final-dino-container img').getAttribute('src'),/\.gif$/);
-    await page.screenshot({path:path.join(dinoScreenshotDir,'ui-final.png')});
+    assert.equal(await page.locator('#final-dino-container').count(),0);
     // Дожидаемся настоящего завершения, не ускоряя CSS/WAAPI скриншотом.
     await page.waitForFunction(()=>!document.querySelector('#booking-modal').dataset.bookingAnimation);
     assert.equal(await page.locator('#dino-layer').count(),0);
+    const returned=await page.locator('#booking-modal').boundingBox();assert.ok(Math.abs(returned.x-initial.modal.x)<1);
     assert.equal(await page.locator('#booking-modal').evaluate(el=>el.getAnimations().length),0);
     await page.getByText('Бронь создана сервером',{exact:true}).waitFor();
     await page.locator('#close-booking').click();
@@ -218,7 +220,7 @@ const server = http.createServer(async (req, res) => {
     const noScene = async () => {
       assert.equal(await page.locator('#dino-layer').count(),0);
       assert.equal(await page.locator('#booking-modal').getAttribute('data-dino-phase'),null);
-      assert.equal(await page.locator('#booking-modal').evaluate(el=>el.getAnimations().length),0);
+      await page.waitForFunction(()=>document.querySelector('#booking-modal').getAnimations().length===0);
       assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('locked')),false);
     };
     // ESC в середине уноса, повторное открытие и кнопка закрытия во время подбегания.
@@ -243,11 +245,9 @@ const server = http.createServer(async (req, res) => {
     assert.ok(mobileScene.dino.right>0 && mobileScene.dino.x<390);
     assert.ok(mobileScene.modal.width<=390);assert.ok(mobileScene.modal.x>96);
     await page.screenshot({path:path.join(dinoScreenshotDir,'ui-mobile-carry.png')});
-    await phase('final');
-    const mobileFinal=await page.locator('#final-dino-container').boundingBox();
-    assert.ok(mobileFinal.x>=0 && mobileFinal.x+mobileFinal.width<=390 && mobileFinal.y<844);
+    await page.waitForFunction(()=>!document.querySelector('#dino-layer'));
+    assert.equal(await page.locator('#final-dino-container').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.screenshot({path:path.join(dinoScreenshotDir,'ui-mobile-final.png')});
     await page.keyboard.press('Escape');await page.locator('#booking-modal').waitFor({state:'hidden'});await noScene();
     await page.setViewportSize({width:1280,height:900});
     // Закрытая форма не оживает от запоздавшего успешного ответа API.
@@ -309,12 +309,94 @@ const server = http.createServer(async (req, res) => {
     await page.screenshot({path:'/tmp/gstu-ui-restored-booking-mobile.png',fullPage:false,animations:'disabled'});
     assert.equal(await page.locator('#booking-modal').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
     await page.locator('#close-booking').click();
-    user.is_blocked=true;user.blocked_reason='Реальная причина из API';
-    await page.reload();await page.locator('#cards-container button').first().click();await page.locator('#book-button').click();
-    await page.getByText('Реальная причина из API',{exact:true}).waitFor();assert.equal(await page.locator('#confirm-booking').isDisabled(),true);assert.equal(await page.locator('#dino-layer').count(),0);
-    await page.locator('#cancel-booking').click();user.is_blocked=false;
+    const openAttempt = async (double=false) => {
+      await page.locator('#cards-container button').first().click();
+      await page.locator('#book-button').waitFor();
+      if(double) await page.locator('#book-button').evaluate(button=>{button.click();button.click();});
+      else await page.locator('#book-button').click();
+    };
+    const closeAttempt = async () => {
+      await page.locator('#close-booking').click();await page.locator('#booking-modal').waitFor({state:'hidden'});await noScene();
+    };
+    const fillAttempt = async () => {
+      await page.locator(`[data-date="${day}"]`).click();await page.locator(`[data-date="${day}"]`).click();await page.locator('#agree-rules').check();
+    };
+    const blockedReason='<img src=x onerror=alert(1)> Причина API & <script>test</script>';
+    user.is_blocked=true;user.blocked_reason=blockedReason;
+    await page.reload();await page.locator('#cards-container button').first().waitFor();
+    assert.equal(await page.locator('#final-dino-container').count(),0, 'Загрузка страницы не запускает Dino');
+    const blockedPosts=bookingCalls;
+    const meBefore=calls.filter(c=>c.endpoint==='/api/auth/me/').length;
+    await page.evaluate(()=>{
+      window.blockedPhases=[];
+      window.blockedObserver=new MutationObserver(()=>{
+        const modal=document.querySelector('#booking-modal');const phase=modal.dataset.dinoPhase;
+        if(phase && window.blockedPhases.at(-1)?.phase!==phase)window.blockedPhases.push({phase,time:performance.now(),src:modal.querySelector('#final-dino-container img')?.src});
+        if(modal.querySelector('.reason-box') && !window.reasonTime)window.reasonTime=performance.now();
+      });
+      window.blockedObserver.observe(document.querySelector('#booking-modal'),{subtree:true,childList:true,attributes:true});
+    });
+    await openAttempt(true);await phase('blocked-enter');
+    assert.equal(calls.filter(c=>c.endpoint==='/api/auth/me/').length,meBefore+1);
+    assert.equal(await page.locator('.reason-box').count(),0);
+    assert.equal(await page.getByText(blockedReason,{exact:true}).count(),0);
+    assert.match(await page.locator('#final-dino-container img').getAttribute('src'),/\.png$/);
+    await page.waitForFunction(()=>document.querySelector('#final-dino-container').getBoundingClientRect().y<innerHeight-100);
+    const blockedBox=await page.locator('#final-dino-container').boundingBox();
+    assert.ok(blockedBox.x>=0 && blockedBox.x+blockedBox.width<=390);
+    await page.screenshot({path:path.join(dinoScreenshotDir,'ui-blocked-mobile-enter.png')});
+    await page.getByText(blockedReason,{exact:true}).waitFor();
+    const phases=await page.evaluate(()=>({phases:window.blockedPhases,time:window.reasonTime}));
+    assert.equal(phases.phases.filter(p=>p.phase==='blocked-press').length,1);
+    assert.match(phases.phases.find(p=>p.phase==='blocked-press').src,/^blob:/);
+    assert.ok(phases.time-phases.phases.find(p=>p.phase==='blocked-press').time>=280, 'Причина после полного GIF (300 ms, допустим один кадр измерения)');
+    assert.equal(await page.locator('.reason-box img, .reason-box script').count(),0);
+    assert.equal(bookingCalls,blockedPosts);assert.equal(await page.locator('.booking-result').count(),0);await noScene();
+    await page.screenshot({path:path.join(dinoScreenshotDir,'ui-blocked-mobile-reason.png')});
+    await page.evaluate(()=>window.blockedObserver.disconnect());await closeAttempt();
+    // Блокировка после загрузки страницы: const user каталога уже устарел.
+    user.is_blocked=false;await page.reload();await page.locator('#cards-container button').first().waitFor();
+    user.is_blocked=true;user.blocked_reason='Свежая блокировка после загрузки';
+    await openAttempt();await phase('blocked-enter');await page.keyboard.press('Escape');
+    await page.locator('#booking-modal').waitFor({state:'hidden'});await noScene();
+    await openAttempt();await phase('blocked-enter');await closeAttempt();
+    await openAttempt();await phase('blocked-enter');await page.mouse.click(4,4);
+    await page.locator('#booking-modal').waitFor({state:'hidden'});await noScene();
+    await openAttempt();await phase('blocked-enter');await page.keyboard.press('Tab');
+    await page.getByText(user.blocked_reason,{exact:true}).waitFor();await noScene();await closeAttempt();
+    await page.emulateMedia({reducedMotion:'reduce'});await openAttempt();
+    await page.getByText(user.blocked_reason,{exact:true}).waitFor();await noScene();await closeAttempt();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(bookingCalls,blockedPosts);
+    // Ответ проверки после закрытия не запускает сцену в следующем окне.
+    let releaseMe;meGate=new Promise(resolve=>{releaseMe=resolve;});
+    const meRequest=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/auth/me/');
+    await openAttempt();await meRequest;await closeAttempt();
+    const meResponse=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/auth/me/');
+    releaseMe();meGate=null;await meResponse;
+    await page.locator('#booking-modal').waitFor({state:'hidden'});await noScene();
+    user.is_blocked=false;await openAttempt();await fillAttempt();
+    // Запрет, появившийся после предварительной проверки, подтверждается повторным me.
+    blockOnPost=true;const beforeBlockedPost=bookingCalls;
+    await page.locator('#booking-form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
+    await phase('blocked-enter');assert.equal(bookingCalls,beforeBlockedPost+1);
+    assert.equal(await page.locator('.reason-box').count(),0);
+    await page.getByText('Блокировка между проверкой и POST',{exact:true}).waitFor();
+    assert.equal(await page.locator('.booking-result').count(),0);await noScene();await closeAttempt();
+    blockOnPost=false;user.is_blocked=false;
+    // 403, сетевая ошибка и отказ проверки не доказывают блокировку.
+    failBooking=true;failureStatus=403;await openAttempt();await fillAttempt();
+    await page.locator('#confirm-booking').click();await page.getByText('Выбранный период занят',{exact:true}).waitFor();await noScene();await closeAttempt();
+    failBooking=false;failureStatus=400;networkBooking=true;await openAttempt();await fillAttempt();
+    await page.locator('#confirm-booking').click();await page.locator('.form-message.error').waitFor();await noScene();await closeAttempt();networkBooking=false;
+    failMe=true;const postsBeforeCheckFailure=bookingCalls;await openAttempt();
+    await page.locator('.form-message.error').waitFor();assert.equal(await page.locator('#confirm-booking').isDisabled(),true);
+    await noScene();await closeAttempt();assert.equal(bookingCalls,postsBeforeCheckFailure);failMe=false;
+    equipment[0].technical_status='repair';await openAttempt();
+    await page.getByText('Этот прибор сейчас недоступен для бронирования.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#confirm-booking').isDisabled(),true);await noScene();await closeAttempt();delete equipment[0].technical_status;
     await page.locator('#logout').click();await page.locator('#login-link').waitFor({state:'visible'});
     assert.deepEqual(errors,[]);
-    console.log('PASS: каталог, отдельные приборы, 401, ошибки брони, партии, профиль/отмена, роли, выдача/возврат, блокировка, заявки, журнал, статистика, CSV, фото/PDF/204, мобильная вёрстка, logout, RU/EN/BE/FR, тема, календарь, Dino только после API, фазы/координаты всего окна и Dino, естественное завершение, ESC/кнопка/фон/Tab, повторное открытие, поздний ответ, reduced-motion, мобильная сцена и защита от двойного submit.');
+    console.log('PASS: каталог, отдельные приборы, 401, ошибки брони, партии, профиль/отмена, роли, выдача/возврат, блокировка, заявки, журнал, статистика, CSV, фото/PDF/204, мобильная вёрстка, logout, RU/EN/BE/FR, тема, календарь, бегущий Dino только при успехе, кнопка только при актуальной блокировке, однократный GIF перед причиной, 400/403/401/сеть без ложного бана, фазы/координаты всего окна и Dino, естественное завершение, ESC/кнопка/фон/Tab, повторное открытие, поздний ответ, reduced-motion, мобильная сцена и защита от двойного submit.');
   } catch (error) { console.error(await page.locator('body').innerText()); throw error; } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

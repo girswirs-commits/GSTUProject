@@ -57,7 +57,7 @@ async function openItem(item, batch) {
       translatePage(viewer);
     }
     drawPhoto(); message(notice);
-    $('#book-button',area).onclick=()=>{modal.close();openBooking(detail,batch,user,load,()=>grid.querySelector(`[data-item-id="${item.id}"]`)?.focus({preventScroll:true}));};
+    $('#book-button',area).onclick=()=>{if(!modal.open)return;modal.close();openBooking(detail,batch,user,load,()=>grid.querySelector(`[data-item-id="${item.id}"]`)?.focus({preventScroll:true}));};
     if(!batch){$('#repair-request',area).onclick=()=>requestDialog(user,item);await mountMedia($('#media-area',area),item.id,user,load);}
   } catch(error){showError(notice,error);}
 }
