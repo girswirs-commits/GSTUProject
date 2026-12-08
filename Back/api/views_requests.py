@@ -2,10 +2,12 @@
 API эндпоинты для заявок на ремонт и закупку оборудования.
 """
 
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
-from .decorators import require_http_methods, require_POST
-
-from .decorators import api_login_required, api_admin_required, parse_json_request, api_errors, text_field, positive_integer
+from .decorators import (
+    require_http_methods, require_POST, api_login_required, api_admin_required,
+    parse_json_request, api_errors, text_field, positive_integer, choice_list,
+)
 from equipment.services import create_request, resolve_request
 from equipment.models import EquipmentRequest
 
@@ -26,13 +28,13 @@ def requests_collection(request):
         if not is_admin:
             qs = qs.filter(user=user)
 
-        status_filter = request.GET.get('status')
-        if status_filter:
-            qs = qs.filter(status=status_filter)
+        statuses = choice_list(request, 'status', EquipmentRequest.STATUS_CHOICES)
+        if statuses:
+            qs = qs.filter(status__in=statuses)
 
-        type_filter = request.GET.get('request_type')
-        if type_filter:
-            qs = qs.filter(request_type=type_filter)
+        types = choice_list(request, 'request_type', EquipmentRequest.TYPE_CHOICES)
+        if types:
+            qs = qs.filter(request_type__in=types)
 
         data = []
         for req in qs:
@@ -66,9 +68,12 @@ def requests_collection(request):
     equipment_id = payload.get('equipment_id')
     if equipment_id is not None:
         positive_integer(equipment_id, 'equipment_id')
-    req = create_request(actor=user, request_type=payload.get('request_type'), equipment_id=equipment_id,
+    request_type = text_field(payload, 'request_type', required=True, max_length=20)
+    if request_type not in dict(EquipmentRequest.TYPE_CHOICES):
+        raise ValidationError('request_type должен быть repair или new.')
+    req = create_request(actor=user, request_type=request_type, equipment_id=equipment_id,
                          requested_item_name=text_field(payload, 'requested_item_name', max_length=255),
-                         description=text_field(payload, 'description', required=True))
+                         description=text_field(payload, 'description', required=True, max_length=2000))
 
     return JsonResponse({
         'status': 'success',
@@ -95,7 +100,7 @@ def admin_resolve_request(request, pk):
         return err_resp
 
     req = resolve_request(pk, actor=request.user, status=text_field(payload, 'status', required=True, max_length=20),
-                          comment=text_field(payload, 'admin_comment') if 'admin_comment' in payload else None)
+                          comment=text_field(payload, 'admin_comment', max_length=2000) if 'admin_comment' in payload else None)
 
     return JsonResponse({
         'status': 'success',

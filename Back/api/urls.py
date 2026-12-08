@@ -3,7 +3,7 @@
 """
 
 from django.urls import path
-from . import views_auth, views_catalog, views_bookings, views_management, views_requests
+from . import views_auth, views_catalog, views_bookings, views_management, views_requests, views_equipment_admin
 
 app_name = 'api'
 
@@ -34,6 +34,8 @@ urlpatterns = [
     path('manage/loans/<int:pk>/return/', views_management.admin_return_loan, name='manage_loan_return'),
     path('manage/users/', views_management.admin_list_users, name='manage_users_list'),
     path('manage/users/<uuid:user_id>/block/', views_management.admin_block_user, name='manage_user_block'),
+    path('manage/equipment/', views_equipment_admin.equipment_create, name='manage_equipment_create'),
+    path('manage/equipment/<int:pk>/', views_equipment_admin.equipment_item, name='manage_equipment_item'),
 
     # Заявки на ремонт и закупку
     path('requests/', views_requests.requests_collection, name='requests_collection'),

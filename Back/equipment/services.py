@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from bookings.services import event, require_admin
-from .models import Equipment, EquipmentRequest
+from .models import Category, Equipment, EquipmentRequest
 
 
 @transaction.atomic
@@ -48,3 +48,92 @@ def resolve_request(pk, *, actor, status, comment=None):
     req.sync_equipment_status()
     event(actor, 'request_status', previous, status, request=req, details={'comment': req.admin_comment})
     return req
+
+
+@transaction.atomic
+def create_equipment(*, actor, category_id, name, serial_num, status='available', condition='ok'):
+    require_admin(actor)
+    if not Category.objects.filter(pk=category_id).exists():
+        raise ValidationError('Категория не найдена.')
+    if Equipment.objects.filter(serial_num=serial_num).exists():
+        raise ValidationError('Инвентарный номер уже существует.')
+    eq = Equipment.objects.create(
+        category_id=category_id,
+        name=name,
+        serial_num=serial_num,
+        status=status,
+        condition=condition,
+    )
+    eq = Equipment.objects.select_related('category').get(pk=eq.pk)
+    event(
+        actor,
+        'equipment_created',
+        None,
+        eq.status,
+        details={'equipment_id': eq.pk, 'serial_num': eq.serial_num, 'name': eq.name},
+    )
+    return eq
+
+
+@transaction.atomic
+def update_equipment(pk, *, actor, **fields):
+    require_admin(actor)
+    eq = Equipment.objects.select_for_update(no_key=True).get(pk=pk)
+    if 'category_id' in fields and not Category.objects.filter(pk=fields['category_id']).exists():
+        raise ValidationError('Категория не найдена.')
+    if 'serial_num' in fields and Equipment.objects.filter(serial_num=fields['serial_num']).exclude(pk=pk).exists():
+        raise ValidationError('Инвентарный номер уже существует.')
+
+    previous_status = eq.status
+    changes = {}
+    for field_name in ('category_id', 'name', 'serial_num', 'status', 'condition'):
+        if field_name in fields:
+            old_val = getattr(eq, field_name)
+            new_val = fields[field_name]
+            if old_val != new_val:
+                changes[field_name] = [old_val, new_val]
+                setattr(eq, field_name, new_val)
+
+    eq.save()
+    eq = Equipment.objects.select_related('category').get(pk=eq.pk)
+    event(
+        actor,
+        'equipment_updated',
+        previous_status,
+        eq.status,
+        details={
+            'equipment_id': eq.pk,
+            'serial_num': eq.serial_num,
+            'name': eq.name,
+            'changes': changes,
+        },
+    )
+    return eq
+
+
+@transaction.atomic
+def delete_equipment(pk, *, actor):
+    from bookings.models import LoanJournal
+    from equipment_media.models import EquipmentDocument, EquipmentImage
+
+    require_admin(actor)
+    eq = Equipment.objects.select_for_update(no_key=True).get(pk=pk)
+    has_deps = (
+        LoanJournal.objects.filter(equipment=eq).exists()
+        or EquipmentRequest.objects.filter(equipment=eq).exists()
+        or EquipmentImage.objects.filter(equipment=eq).exists()
+        or EquipmentDocument.objects.filter(equipment=eq).exists()
+    )
+    if has_deps:
+        raise ValidationError(
+            'Нельзя удалить прибор с историей броней, заявками или файлами. '
+            'Спишите его (status=blacklist) или удалите файлы.'
+        )
+    event(
+        actor,
+        'equipment_deleted',
+        eq.status,
+        'deleted',
+        details={'equipment_id': eq.pk, 'serial_num': eq.serial_num, 'name': eq.name},
+    )
+    eq.delete()

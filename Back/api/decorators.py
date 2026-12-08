@@ -72,6 +72,36 @@ def positive_integer(value, name):
     return value
 
 
+def multi_values(request, name):
+    """?x=a&x=b и/или ?x=a,b -> список непустых строк без дублей (порядок сохраняется)."""
+    out = []
+    for raw in request.GET.getlist(name):
+        for part in raw.split(','):
+            part = part.strip()
+            if part and part not in out:
+                out.append(part)
+    return out
+
+
+def int_list(request, name):
+    """Разбор списка положительных int из query-параметра."""
+    values = multi_values(request, name)
+    for v in values:
+        if not v.isdecimal() or int(v) > 2147483647 or int(v) < 1:
+            raise ValidationError(f'Некорректный {name}.')
+    return [int(v) for v in values]
+
+
+def choice_list(request, name, choices):
+    """Разбор и валидация списка допустимых значений из query-параметра."""
+    values = multi_values(request, name)
+    allowed = dict(choices)
+    for v in values:
+        if v not in allowed:
+            raise ValidationError(f'Некорректный {name}.')
+    return values
+
+
 def text_field(payload, name, required=False, max_length=10000):
     value = payload.get(name, '')
     if value is None and not required:

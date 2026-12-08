@@ -3,13 +3,46 @@ API эндпоинты для бронирования оборудования 
 """
 
 from datetime import datetime, time
+from django.contrib.auth import get_user_model
 from django.http import JsonResponse
-from .decorators import require_http_methods, require_POST
+from django.db.models import Q
 from django.utils import timezone
 
-from .decorators import api_login_required, parse_json_request, api_errors, positive_integer
+from .decorators import (
+    require_http_methods, require_POST, api_login_required,
+    parse_json_request, api_errors, positive_integer, choice_list,
+)
 from bookings.services import create_booking, transition_booking
 from bookings.models import LoanJournal
+
+
+def _blocked_payload(user):
+    now = timezone.now()
+    today = timezone.localdate(now)
+    overdue_qs = LoanJournal.objects.filter(
+        Q(status='overdue') | Q(status='issued', due_time__lt=now),
+        user=user,
+    ).select_related('equipment', 'inventory_batch').order_by('due_time')
+    overdue_loans = []
+    for loan in overdue_qs:
+        item_name = loan.equipment.name if loan.equipment else (loan.inventory_batch.name if loan.inventory_batch else 'Предмет')
+        due_date = timezone.localtime(loan.due_time).date()
+        overdue_loans.append({
+            'booking_id': loan.id,
+            'item_name': item_name,
+            'serial_num': loan.equipment.serial_num if loan.equipment else None,
+            'quantity': loan.quantity,
+            'due_time': loan.due_time.isoformat(),
+            'overdue_days': max(1, (today - due_date).days),
+        })
+    return {
+        'error': 'Bad Request',
+        'code': 'USER_BLOCKED',
+        'detail': 'Пользователь заблокирован. Создание новых бронирований запрещено.',
+        'blocked_reason': user.blocked_reason,
+        'blocked_at': user.blocked_at.isoformat() if user.blocked_at else None,
+        'overdue_loans': overdue_loans,
+    }
 
 
 def _parse_datetime(dt_str, is_end=False):
@@ -51,9 +84,9 @@ def bookings_collection(request):
             'equipment', 'equipment__category', 'inventory_batch', 'inventory_batch__category'
         ).order_by('-created_at')
 
-        status_filter = request.GET.get('status')
-        if status_filter:
-            qs = qs.filter(status=status_filter)
+        statuses = choice_list(request, 'status', LoanJournal.STATUS_CHOICES)
+        if statuses:
+            qs = qs.filter(status__in=statuses)
 
         data = []
         for loan in qs:
@@ -80,6 +113,10 @@ def bookings_collection(request):
     payload, err_resp = parse_json_request(request)
     if err_resp:
         return err_resp
+
+    user = get_user_model().objects.get(pk=request.user.pk)
+    if user.is_blocked:
+        return JsonResponse(_blocked_payload(user), status=400)
 
     equipment_id = payload.get('equipment_id')
     batch_id = payload.get('inventory_batch_id')

@@ -3,18 +3,53 @@ API эндпоинты каталога оборудования, категор
 """
 
 from django.http import JsonResponse
-from .decorators import require_GET
 from django.db.models import Q
 from django.utils import timezone
 from equipment.models import Category, Equipment, InventoryBatch
-from bookings.models import LoanJournal
-from .decorators import api_errors
-from django.core.exceptions import ValidationError
+from .decorators import require_GET, api_errors, int_list, choice_list
+
+
+STATUS_LABELS = dict(Equipment.STATUS_CHOICES)
 
 
 def media_data(eq):
     from equipment_media.services import catalog_media
     return catalog_media(eq)
+
+
+def _effective_status(eq):
+    return eq.technical_status if eq.technical_status != 'available' else eq.occupancy
+
+
+def _reserved_intervals(eq, now):
+    loans = [
+        loan for loan in eq.loans.all()
+        if loan.status in ('issued', 'overdue') or (loan.status == 'reserved' and loan.due_time >= now)
+    ]
+    loans.sort(key=lambda loan: loan.start_time)
+    return [
+        {
+            'start_time': loan.start_time.isoformat(),
+            'due_time': loan.due_time.isoformat(),
+            'status': loan.status,
+        }
+        for loan in loans
+    ]
+
+
+def _instance_data(eq, now):
+    effective = _effective_status(eq)
+    return {
+        'id': eq.id,
+        'serial_num': eq.serial_num,
+        'status': effective,
+        'technical_status': eq.technical_status,
+        'occupancy': eq.occupancy,
+        'condition': eq.condition,
+        'condition_display': eq.get_condition_display(),
+        'is_available': eq.is_available,
+        'reserved_intervals': _reserved_intervals(eq, now),
+    }
 
 
 @require_GET
@@ -41,47 +76,72 @@ def list_equipment(request):
     """
     Каталог штучного оборудования с фильтрацией по категории, статусу и поиску.
     Query-параметры:
-    - category_id (int)
-    - status (available, reserved, issued, repair, blacklist)
+    - category_id (int, можно несколько: ?category_id=1&category_id=2 или ?category_id=1,2)
+    - status (available, reserved, issued, repair, blacklist; можно несколько)
     - search (поиск по наименованию и инвентарному номеру)
+    - group (1/true — группировать одинаковые модели по (category_id, name))
     """
     qs = Equipment.objects.select_related('category').prefetch_related('loans').all()
 
-    category_id = request.GET.get('category_id')
-    if category_id:
-        if not category_id.isdecimal() or int(category_id) > 2147483647:
-            raise ValidationError('Некорректный category_id.')
-        qs = qs.filter(category_id=int(category_id))
+    category_ids = int_list(request, 'category_id')
+    if category_ids:
+        qs = qs.filter(category_id__in=category_ids)
 
     search = request.GET.get('search', '').strip()
     if search:
         qs = qs.filter(Q(name__icontains=search) | Q(serial_num__icontains=search))
 
-    status = request.GET.get('status')
-    if status:
-        if status not in dict(Equipment.STATUS_CHOICES):
-            raise ValidationError('Некорректный status.')
-        qs = [eq for eq in qs if (eq.technical_status if eq.technical_status != 'available' else eq.occupancy) == status]
+    statuses = choice_list(request, 'status', Equipment.STATUS_CHOICES)
+    items = list(qs)
+    if statuses:
+        allowed_statuses = set(statuses)
+        items = [eq for eq in items if _effective_status(eq) in allowed_statuses]
 
-    data = [
-        {
+    group_counts = {}
+    if items:
+        names = {eq.name for eq in items}
+        cat_ids = {eq.category_id for eq in items}
+        all_group_items = Equipment.objects.filter(
+            category_id__in=cat_ids, name__in=names
+        ).prefetch_related('loans')
+        for item in all_group_items:
+            key = (item.category_id, item.name)
+            total, available = group_counts.get(key, (0, 0))
+            group_counts[key] = (total + 1, available + (1 if item.is_available else 0))
+
+    if request.GET.get('group', '').strip().lower() in ('1', 'true'):
+        grouped = {}
+        for eq in items:
+            grouped.setdefault((eq.category_id, eq.name), []).append(eq)
+        selected = []
+        for group_items in grouped.values():
+            group_items.sort(key=lambda eq: eq.serial_num)
+            rep = next((eq for eq in group_items if eq.is_available), group_items[0])
+            selected.append(rep)
+        items = selected
+
+    data = []
+    for eq in items:
+        effective = _effective_status(eq)
+        total_cnt, avail_cnt = group_counts.get((eq.category_id, eq.name), (1, 1 if eq.is_available else 0))
+        data.append({
             'id': eq.id,
             'name': eq.name,
             'serial_num': eq.serial_num,
             'category_id': eq.category_id,
             'category_name': eq.category.name if eq.category else '',
-            'status': eq.technical_status if eq.technical_status != 'available' else eq.occupancy,
+            'status': effective,
             'technical_status': eq.technical_status,
             'occupancy': eq.occupancy,
             **media_data(eq),
-            'status_display': dict(Equipment.STATUS_CHOICES)[eq.technical_status if eq.technical_status != 'available' else eq.occupancy],
+            'status_display': STATUS_LABELS[effective],
             'condition': eq.condition,
             'condition_display': eq.get_condition_display(),
             'is_available': eq.is_available,
+            'instances_count': total_cnt,
+            'available_instances_count': avail_cnt,
             'created_at': eq.created_at.isoformat() if eq.created_at else None,
-        }
-        for eq in qs
-    ]
+        })
     return JsonResponse(data, safe=False)
 
 
@@ -89,28 +149,19 @@ def list_equipment(request):
 @api_errors
 def detail_equipment(request, pk):
     """
-    Детальная информация о единице оборудования и занятые интервалы броней.
+    Детальная информация о единице оборудования, её экземплярах и занятых интервалах броней.
     """
     try:
         eq = Equipment.objects.select_related('category').prefetch_related('loans').get(pk=pk)
     except Equipment.DoesNotExist:
         return JsonResponse({'error': 'Not Found', 'detail': f'Оборудование #{pk} не найдено'}, status=404)
 
-    # Достаем все активные и будущие интервалы брони для календаря
     now = timezone.now()
-    active_loans = LoanJournal.objects.filter(
-        Q(status__in=['issued', 'overdue']) | Q(status='reserved', due_time__gte=now),
-        equipment=eq
-    ).order_by('start_time')
-
-    intervals = [
-        {
-            'start_time': loan.start_time.isoformat(),
-            'due_time': loan.due_time.isoformat(),
-            'status': loan.status,
-        }
-        for loan in active_loans
-    ]
+    same_model = Equipment.objects.filter(
+        category_id=eq.category_id, name=eq.name
+    ).prefetch_related('loans').order_by('serial_num')
+    instances = [_instance_data(item, now) for item in same_model]
+    effective = _effective_status(eq)
 
     data = {
         'id': eq.id,
@@ -120,15 +171,18 @@ def detail_equipment(request, pk):
             'id': eq.category_id,
             'name': eq.category.name if eq.category else '',
         },
-        'status': eq.technical_status if eq.technical_status != 'available' else eq.occupancy,
+        'status': effective,
         'technical_status': eq.technical_status,
         'occupancy': eq.occupancy,
         **media_data(eq),
-        'status_display': dict(Equipment.STATUS_CHOICES)[eq.technical_status if eq.technical_status != 'available' else eq.occupancy],
+        'status_display': STATUS_LABELS[effective],
         'condition': eq.condition,
         'condition_display': eq.get_condition_display(),
         'is_available': eq.is_available,
-        'reserved_intervals': intervals,
+        'reserved_intervals': _reserved_intervals(eq, now),
+        'instances': instances,
+        'instances_count': len(instances),
+        'available_instances_count': sum(1 for item in instances if item['is_available']),
         'created_at': eq.created_at.isoformat() if eq.created_at else None,
     }
     return JsonResponse(data)
@@ -142,11 +196,9 @@ def list_batches(request):
     """
     qs = InventoryBatch.objects.select_related('category').all()
 
-    category_id = request.GET.get('category_id')
-    if category_id:
-        if not category_id.isdecimal() or int(category_id) > 2147483647:
-            raise ValidationError('Некорректный category_id.')
-        qs = qs.filter(category_id=int(category_id))
+    category_ids = int_list(request, 'category_id')
+    if category_ids:
+        qs = qs.filter(category_id__in=category_ids)
 
     search = request.GET.get('search', '').strip()
     if search:
