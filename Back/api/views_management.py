@@ -12,7 +12,10 @@ from django.utils import timezone
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 
-from .decorators import api_admin_required, parse_json_request, api_errors, text_field
+from .decorators import (
+    api_admin_required, parse_json_request, api_errors,
+    text_field, choice_list, multi_values,
+)
 from django.core.exceptions import ValidationError
 from bookings.services import transition_booking, set_blocked
 from bookings.models import LoanJournal
@@ -23,20 +26,21 @@ User = get_user_model()
 
 @require_GET
 @api_admin_required
+@api_errors
 def admin_list_loans(request):
     """
     Журнал всех броней и выдач кафедры для лаборанта.
     Фильтры:
-    - status (reserved, issued, returned, overdue, cancelled)
+    - status (reserved, issued, returned, overdue, cancelled; можно несколько)
     - search (поиск по email студента, группе, наименованию оборудования или серийному номеру)
     """
     qs = LoanJournal.objects.select_related(
         'user', 'equipment', 'equipment__category', 'inventory_batch', 'inventory_batch__category'
     ).all().order_by('-created_at')
 
-    status_filter = request.GET.get('status')
-    if status_filter:
-        qs = qs.filter(status=status_filter)
+    statuses = choice_list(request, 'status', LoanJournal.STATUS_CHOICES)
+    if statuses:
+        qs = qs.filter(status__in=statuses)
 
     search = request.GET.get('search', '').strip()
     if search:
@@ -159,29 +163,97 @@ def admin_list_users(request):
     return JsonResponse(data, safe=False)
 
 
+def _event_context(e):
+    details = e.details or {}
+    item_name = None
+    serial_num = None
+    if e.loan_id:
+        if e.loan.equipment_id:
+            item_name = e.loan.equipment.name
+            serial_num = e.loan.equipment.serial_num
+        elif e.loan.inventory_batch_id:
+            item_name = e.loan.inventory_batch.name
+    elif e.request_id:
+        item_name = e.request.title or None
+        if e.request.equipment_id:
+            serial_num = e.request.equipment.serial_num
+    elif e.action.startswith('equipment_'):
+        item_name = details.get('name')
+        serial_num = details.get('serial_num')
+
+    owners = (
+        e.loan.user if e.loan_id else None,
+        e.target_user if e.target_user_id else None,
+        e.request.user if e.request_id else None,
+        e.actor if e.actor_id else None,
+    )
+    group_name = next((u.group_name for u in owners if u and u.group_name), None)
+    return item_name, serial_num, group_name
+
+
 @require_GET
 @api_admin_required
 @api_errors
 def admin_events(request):
     from bookings.models import AuditEvent
-    events = AuditEvent.objects.select_related('actor', 'target_user').order_by('-id')
-    if request.GET.get('action'):
-        events = events.filter(action=request.GET['action'])
+    events = AuditEvent.objects.select_related(
+        'actor', 'target_user',
+        'loan__equipment', 'loan__inventory_batch', 'loan__user',
+        'request__equipment', 'request__user',
+    ).order_by('-id')
+
+    actions = multi_values(request, 'action')
+    if actions:
+        events = events.filter(action__in=actions)
     if request.GET.get('loan_id'):
         value = request.GET['loan_id']
         if not value.isdecimal() or int(value) > 2147483647:
             raise ValidationError('Некорректный loan_id.')
         events = events.filter(loan_id=int(value))
-    if request.GET.get('search'):
-        value = request.GET['search']
-        events = events.filter(Q(actor__email__icontains=value) | Q(action__icontains=value) | Q(target_user__email__icontains=value))
-    return JsonResponse([{'id': e.pk, 'action': e.action,
-                          'actor': {'id': str(e.actor_id), 'email': e.actor.email} if e.actor_id else None,
-                          'loan_id': e.loan_id, 'target_user_id': str(e.target_user_id) if e.target_user_id else None,
-                          'target_user': {'id': str(e.target_user_id), 'email': e.target_user.email,
-                                          'first_name': e.target_user.first_name, 'last_name': e.target_user.last_name} if e.target_user else None,
-                          'request_id': e.request_id, 'previous_status': e.previous_status, 'new_status': e.new_status,
-                          'created_at': e.created_at.isoformat(), 'details': e.details} for e in events], safe=False)
+    search = request.GET.get('search', '').strip()
+    if search:
+        events = events.filter(
+            Q(actor__email__icontains=search) |
+            Q(action__icontains=search) |
+            Q(target_user__email__icontains=search) |
+            Q(actor__group_name__icontains=search) |
+            Q(target_user__group_name__icontains=search) |
+            Q(loan__user__email__icontains=search) |
+            Q(loan__user__group_name__icontains=search) |
+            Q(loan__equipment__name__icontains=search) |
+            Q(loan__equipment__serial_num__icontains=search) |
+            Q(loan__inventory_batch__name__icontains=search) |
+            Q(request__equipment__name__icontains=search) |
+            Q(request__equipment__serial_num__icontains=search) |
+            Q(request__requested_item_name__icontains=search) |
+            Q(request__user__group_name__icontains=search)
+        )
+
+    data = []
+    for e in events:
+        item_name, serial_num, group_name = _event_context(e)
+        data.append({
+            'id': e.pk,
+            'action': e.action,
+            'actor': {'id': str(e.actor_id), 'email': e.actor.email} if e.actor_id else None,
+            'loan_id': e.loan_id,
+            'target_user_id': str(e.target_user_id) if e.target_user_id else None,
+            'target_user': {
+                'id': str(e.target_user_id),
+                'email': e.target_user.email,
+                'first_name': e.target_user.first_name,
+                'last_name': e.target_user.last_name,
+            } if e.target_user else None,
+            'request_id': e.request_id,
+            'item_name': item_name,
+            'serial_num': serial_num,
+            'group_name': group_name,
+            'previous_status': e.previous_status,
+            'new_status': e.new_status,
+            'created_at': e.created_at.isoformat(),
+            'details': e.details,
+        })
+    return JsonResponse(data, safe=False)
 
 
 @require_GET

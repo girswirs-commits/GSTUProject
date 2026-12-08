@@ -146,9 +146,10 @@
 * **Что делает:** Возвращает каталог штучного оборудования с инвентарными/серийными номерами (`app.equipments`).
 * **Авторизация:** Публичный.
 * **Query-параметры:**
-  * `category_id` (int, опционально) - фильтр по ID категории.
-  * `status` (string, опционально) - фильтр по статусу (`available`, `reserved`, `issued`, `repair`, `blacklist`).
+  * `category_id` (int, опционально; допускается несколько значений через `?category_id=1&category_id=2` или `?category_id=1,2`) - фильтр по ID категории.
+  * `status` (string, опционально; допускается несколько значений аналогично) - фильтр по статусу (`available`, `reserved`, `issued`, `repair`, `blacklist`).
   * `search` (string, опционально) - поиск по наименованию или серийному номеру.
+  * `group` (`1` / `true`, опционально) - группировка одинаковых моделей `(category_id, name)` по одному представителю.
 * **Успешный ответ (200 OK):**
   ```json
   [
@@ -163,13 +164,15 @@
       "condition": "ok",
       "condition_display": "Исправно",
       "is_available": true,
+      "instances_count": 2,
+      "available_instances_count": 1,
       "created_at": "2026-11-15T20:00:00Z"
     }
   ]
   ```
 
 #### `GET /api/equipment/<id>/`
-* **Что делает:** Возвращает карточку прибора и список занятых будущих интервалов бронирования для отрисовки календаря доступности.
+* **Что делает:** Возвращает карточку прибора, список экземпляров той же модели `(category_id, name)` и список занятых будущих интервалов бронирования для отрисовки календаря доступности.
 * **Авторизация:** Публичный.
 * **Успешный ответ (200 OK):**
   ```json
@@ -193,6 +196,21 @@
         "status": "reserved"
       }
     ],
+    "instances": [
+      {
+        "id": 1,
+        "serial_num": "MC-STM32-01",
+        "status": "available",
+        "technical_status": "available",
+        "occupancy": "available",
+        "condition": "ok",
+        "condition_display": "Исправно",
+        "is_available": true,
+        "reserved_intervals": []
+      }
+    ],
+    "instances_count": 1,
+    "available_instances_count": 1,
     "created_at": "2026-11-15T20:00:00Z"
   }
   ```
@@ -202,7 +220,7 @@
 * **Что делает:** Возвращает каталог партий методических руководств и расходников без инвентарных номеров (`app.inventory_batches`).
 * **Авторизация:** Публичный.
 * **Query-параметры:**
-  * `category_id` (int, опционально)
+  * `category_id` (int, опционально; поддерживается множественный выбор `?category_id=1&category_id=2` или `?category_id=1,2`)
   * `search` (string, опционально)
 * **Успешный ответ (200 OK):**
   ```json
@@ -227,7 +245,7 @@
 * **Что делает:** Возвращает историю и активные бронирования текущего пользователя (`app.loan_journal`).
 * **Авторизация:** Требуется кука `sessionid`.
 * **Query-параметры:**
-  * `status` (string, опционально: `reserved`, `issued`, `returned`, `overdue`, `cancelled`).
+  * `status` (string, опционально: `reserved`, `issued`, `returned`, `overdue`, `cancelled`; поддерживается множественный выбор `?status=reserved&status=issued` или `?status=reserved,issued`).
 * **Успешный ответ (200 OK):**
   ```json
   [
@@ -285,7 +303,26 @@
   }
   ```
 * **Ошибки:**
-  * `400 Bad Request` - превышен лимит 2 броней, срок более 3 дней (для студентов), пользователь заблокирован или интервал уже занят.
+  * `400 Bad Request` - превышен лимит 2 броней, срок более 3 дней (для студентов), интервал уже занят, либо пользователь заблокирован:
+    ```json
+    {
+      "error": "Bad Request",
+      "code": "USER_BLOCKED",
+      "detail": "Пользователь заблокирован. Создание новых бронирований запрещено.",
+      "blocked_reason": "Просрочка возврата по брони #10",
+      "blocked_at": "2026-11-23T09:00:00Z",
+      "overdue_loans": [
+        {
+          "booking_id": 10,
+          "item_name": "Отладочная плата STM32 Nucleo-F446RE",
+          "serial_num": "MC-STM32-01",
+          "quantity": 1,
+          "due_time": "2026-11-22T18:00:00Z",
+          "overdue_days": 1
+        }
+      ]
+    }
+    ```
   * `401 Unauthorized` - нет сессии.
   * `404 Not Found` - оборудование с указанным ID не найдено.
 
@@ -312,7 +349,7 @@
 #### `GET /api/manage/loans/`
 * **Что делает:** Возвращает журнал всех броней и выдач всей кафедры.
 * **Query-параметры:**
-  * `status` (string, опционально: `reserved`, `issued`, `returned`, `overdue`, `cancelled`).
+  * `status` (string, опционально: `reserved`, `issued`, `returned`, `overdue`, `cancelled`; поддерживается множественный выбор).
   * `search` (string, опционально: поиск по email студента, группе, наименованию или инвентарнику).
 * **Успешный ответ (200 OK):**
   ```json
@@ -415,8 +452,8 @@
 #### `GET /api/requests/`
 * **Что делает:** Список заявок. Обычный пользователь видит только свои заявки, администратор - все заявки кафедры.
 * **Query-параметры:**
-  * `status` (`pending`, `approved`, `in_progress`, `completed`, `rejected`)
-  * `request_type` (`repair`, `new`)
+  * `status` (`pending`, `approved`, `in_progress`, `completed`, `rejected`; поддерживается множественный выбор)
+  * `request_type` (`repair`, `new`; поддерживается множественный выбор)
 * **Успешный ответ (200 OK):**
   ```json
   [
@@ -573,11 +610,20 @@ HTTP-метод возвращает JSON 405 с `Allow`.
 
 `GET /api/manage/events/` возвращает массив событий в порядке от новых к старым:
 `id`, `action`, `actor: {id,email} | null`, `loan_id`, `target_user_id`,
-`request_id`, `previous_status`, `new_status`, `created_at`, `details`.
-`actor=null` обозначает планировщик. Фильтры: `action`, `loan_id`, `search`
-(исполнитель, действие, пользователь блокировки). Действия: `created`, `issue`,
+`target_user: {id,email,first_name,last_name} | null`,
+`request_id`, `item_name`, `serial_num`, `group_name`, `previous_status`, `new_status`, `created_at`, `details`.
+`actor=null` обозначает планировщик. Фильтры: `action` (поддерживается множественный выбор), `loan_id`, `search`
+(исполнитель, действие, пользователь блокировки, учебная группа, наименование или инвентарный номер предмета, название закупаемого предмета). Действия: `created`, `issue`,
 `return`, `cancel`, `auto_cancel`, `overdue`, `block`, `unblock`,
-`request_created`, `request_status`.
+`request_created`, `request_status`, `equipment_created`, `equipment_updated`, `equipment_deleted`.
+
+### Управление оборудованием (администратор)
+
+Требует роль `admin`, отсутствие блокировки и `X-CSRFToken`:
+
+* `POST /api/manage/equipment/` — создание прибора (`name`, `serial_num`, `category_id`, опционально `status` из `available|repair|blacklist` и `condition` из `ok|damaged_case|broken|lost`), ответ `201`.
+* `PATCH` / `PUT /api/manage/equipment/<id>/` — частичное (`PATCH`) или полное (`PUT`) обновление полей прибора, ответ `200`.
+* `DELETE /api/manage/equipment/<id>/` — удаление прибора без истории броней, заявок и медиафайлов (иначе `400`), ответ `200`.
 
 `GET /api/manage/stats/` возвращает:
 
