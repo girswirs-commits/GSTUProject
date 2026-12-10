@@ -110,6 +110,13 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#book-button').click();
     await page.locator('#booking-form').waitFor();
     assert.equal(await page.locator('[name=quantity]').count(),0);
+    const rulesLink=page.locator('#agree-rules').locator('xpath=..').getByRole('link');
+    assert.equal(await rulesLink.getAttribute('href'),'terms_of_use.pdf');
+    assert.equal(await rulesLink.getAttribute('target'),'_blank');
+    assert.equal(await rulesLink.getAttribute('rel'),'noopener noreferrer');
+    await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('en');});
+    assert.equal(await page.locator('#agree-rules').locator('xpath=..').getByRole('link').innerText(),'terms of use');
+    await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('ru');});
     assert.equal(await page.locator(`[data-date="${occupiedDay}"].reserved-day`).count(),1);
     assert.equal(await page.locator(`[data-date="${freeBoundaryDay}"].reserved-day`).count(),0);
     const today = new Date(); today.setMinutes(today.getMinutes()-today.getTimezoneOffset()); const day=today.toISOString().slice(0,10);
