@@ -35,13 +35,16 @@
 
 /* ============ БАННЕР ============ */
 .banner {
-  background-color: #eef4fc;
-  padding: 30px;
-  border-radius: 10px;
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 30px;
-  min-height: 120px;
+  padding: 0;
+  min-height: 0;
+  aspect-ratio: 4 / 1;
+  overflow: hidden;
+}
+.banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .banner-text { max-width: 60%; }
 .banner-label {

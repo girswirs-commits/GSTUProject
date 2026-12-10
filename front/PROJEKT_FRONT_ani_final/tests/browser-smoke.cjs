@@ -10,7 +10,7 @@ const dinoScreenshotDir = process.env.DINO_SCREENSHOT_DIR || '/tmp/gstu-dino-smo
 const server = http.createServer(async (req, res) => {
   const file = path.resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
-  try { const body = await fs.readFile(file); res.setHeader('Content-Type', {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.gif':'image/gif'}[path.extname(file)] || 'application/octet-stream'); res.end(body); }
+  try { const body = await fs.readFile(file); res.setHeader('Content-Type', {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.gif':'image/gif','.jpg':'image/jpeg','.pdf':'application/pdf'}[path.extname(file)] || 'application/octet-stream'); res.end(body); }
   catch { res.writeHead(404).end(); }
 });
 (async () => {
@@ -89,6 +89,12 @@ const server = http.createServer(async (req, res) => {
       await route.fulfill({status:302,headers:{location:next}});
     });
     await page.goto(origin+'/index.html');
+    assert.equal(await page.locator('.banner img').getAttribute('src'),'image/banner.jpg');
+    assert.equal(await page.locator('.banner img').evaluate(image=>image.complete&&image.naturalWidth>0),true);
+    const rulesResponse=await page.request.get(origin+'/terms_of_use.pdf');
+    assert.equal(rulesResponse.status(),200);
+    assert.match(rulesResponse.headers()['content-type'],/application\/pdf/);
+    assert.equal((await rulesResponse.body()).subarray(0,5).toString('ascii'),'%PDF-');
     await page.getByText('Найдено: 2',{exact:true}).waitFor();
     const chooseLanguage=async lang=>{await page.locator('#currentLangBtn').click();await page.locator(`[data-lang="${lang}"]`).click();};
     for(const [lang,button] of [['en','Book'],['be','Забраніраваць'],['fr','Réserver'],['ru','Забронировать']]){
@@ -110,6 +116,13 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#book-button').click();
     await page.locator('#booking-form').waitFor();
     assert.equal(await page.locator('[name=quantity]').count(),0);
+    const rulesLink=page.locator('#agree-rules').locator('xpath=..').getByRole('link');
+    assert.equal(await rulesLink.getAttribute('href'),'terms_of_use.pdf');
+    assert.equal(await rulesLink.getAttribute('target'),'_blank');
+    assert.equal(await rulesLink.getAttribute('rel'),'noopener noreferrer');
+    await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('en');});
+    assert.equal(await page.locator('#agree-rules').locator('xpath=..').getByRole('link').innerText(),'terms of use');
+    await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('ru');});
     assert.equal(await page.locator(`[data-date="${occupiedDay}"].reserved-day`).count(),1);
     assert.equal(await page.locator(`[data-date="${freeBoundaryDay}"].reserved-day`).count(),0);
     const today = new Date(); today.setMinutes(today.getMinutes()-today.getTimezoneOffset()); const day=today.toISOString().slice(0,10);
