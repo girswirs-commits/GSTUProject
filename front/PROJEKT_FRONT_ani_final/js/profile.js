@@ -38,8 +38,12 @@ async function requests() {
   } catch (error) { showError(notice, error); }
 }
 if (user) {
+  $('.page-title').hidden = false;
+  $('.content-wrapper').hidden = false;
   profile(user);
   $('#booking-filter').onsubmit = event => { event.preventDefault(); bookings(); };
   $('#new-request').onclick = () => requestDialog(user, null, requests);
   await Promise.all([bookings(), requests()]);
-} else { $('#booking-filter').hidden = true; $('#new-request').hidden = true; }
+} else {
+  document.body.classList.add('guest-profile');
+}

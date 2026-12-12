@@ -145,6 +145,18 @@
 
 .disclaimer { color: #aaa; font-size: 12px; margin-top: 12px; }
 
+body.guest-profile {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+body.guest-profile > .footer {
+  width: 80%;
+  max-width: 1280px;
+  margin: auto auto 0;
+  padding: 24px 20px;
+}
+
 /* ============ ТЁМНАЯ ТЕМА (профиль) ============ */
 body.dark-theme .page-title p { color: #c9c9c9; }
 body.dark-theme .action-btn { background: #242424; border-color: #828282; color: #c9c9c9; }
@@ -167,4 +179,5 @@ body.dark-theme .profile-card .avatar-large-fallback { background: #2a2a2a; colo
 @media (max-width: 900px) {
   .content-wrapper { grid-template-columns: 1fr; max-width: 100%; }
   .page-title { max-width: 100%; }
+  body.guest-profile > .footer { width: 100%; }
 }

@@ -117,7 +117,10 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#booking-form').waitFor();
     assert.equal(await page.locator('[name=quantity]').count(),0);
     const rulesLink=page.locator('#agree-rules').locator('xpath=..').getByRole('link');
-    assert.equal(await rulesLink.getAttribute('href'),'terms_of_use.pdf');
+    assert.equal(await rulesLink.getAttribute('href'),'/terms_of_use.pdf');
+    const linkedRulesResponse=await page.request.get(new URL(await rulesLink.getAttribute('href'),page.url()).href);
+    assert.equal(linkedRulesResponse.status(),200);
+    assert.equal((await linkedRulesResponse.body()).subarray(0,5).toString('ascii'),'%PDF-');
     assert.equal(await rulesLink.getAttribute('target'),'_blank');
     assert.equal(await rulesLink.getAttribute('rel'),'noopener noreferrer');
     await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('en');});
@@ -284,6 +287,15 @@ const server = http.createServer(async (req, res) => {
     assert.equal(JSON.parse(calls.filter(c=>c.endpoint==='/api/bookings/'&&c.method==='POST').at(-1).body).quantity,2);
     await page.goto(origin+'/profile.html');await page.getByRole('button',{name:'Отменить бронь',exact:true}).click();await page.locator('#bookings-list').getByText('Отменено',{exact:true}).waitFor();
     await page.goto(origin+'/admin.html');await page.getByText('Этот раздел доступен только администратору кафедры.',{exact:true}).waitFor();assert.equal(await page.locator('#admin-content').isVisible(),false);
+    user=null;
+    await page.goto(origin+'/profile.html');
+    await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
+    assert.equal(await page.locator('#session-message').isVisible(),true);
+    assert.equal(await page.locator('.page-title').isVisible(),false);
+    assert.equal(await page.locator('.content-wrapper').isVisible(),false);
+    const guestFooter=await page.locator('.footer').boundingBox();
+    assert.ok(Math.abs(guestFooter.y+guestFooter.height-900)<1);
+    assert.ok(guestFooter.width<1280);
     user={id:'admin-id',email:'admin@example.test',role:'admin'};loan.status='reserved';loan.status_display='Ожидает выдачи';
     requests.push({id:4,user_id:'admin-id',title:'Заявка администратора',description:'Собственная заявка',request_type:'new',status:'pending'});
     await page.goto(origin+'/profile.html');
