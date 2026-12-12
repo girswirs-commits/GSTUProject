@@ -154,8 +154,9 @@ body.guest-profile > .footer {
   width: 80%;
   max-width: 1280px;
   margin: auto auto 0;
-  padding: 24px 20px;
+  padding: 12px 20px;
 }
+body.guest-profile > .footer p { margin: 0; }
 
 /* ============ ТЁМНАЯ ТЕМА (профиль) ============ */
 body.dark-theme .page-title p { color: #c9c9c9; }

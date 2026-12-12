@@ -229,8 +229,9 @@ body.dark-theme .banner-steps {
   color: #c9c9c9;
 }
 body.dark-theme .card-desc,
-body.dark-theme .location-text,
-body.dark-theme .form-text p { color: #888; }
+body.dark-theme .location-text { color: #888; }
+body.dark-theme .form-text p { color: #c9c9c9; }
+body.dark-theme .form-text strong { color: #f1f3f5; }
 body.dark-theme .card h4,
 body.dark-theme .banner h1,
 body.dark-theme .step-text { color: #e0e0e0; }
