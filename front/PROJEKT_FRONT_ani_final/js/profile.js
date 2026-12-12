@@ -2,6 +2,8 @@ import {setText} from './i18n.js';
 import {api, query} from './api.js';
 import {$, session, profile, message, showError, loanCard, action} from './ui.js';
 import {requestDialog, renderRequests} from './requests.js';
+$('.page-title').hidden = false;
+$('.content-wrapper').hidden = false;
 const user = await session(true);
 let generation = 0;
 async function bookings() {
@@ -38,12 +40,12 @@ async function requests() {
   } catch (error) { showError(notice, error); }
 }
 if (user) {
-  $('.page-title').hidden = false;
-  $('.content-wrapper').hidden = false;
   profile(user);
   $('#booking-filter').onsubmit = event => { event.preventDefault(); bookings(); };
   $('#new-request').onclick = () => requestDialog(user, null, requests);
   await Promise.all([bookings(), requests()]);
 } else {
+  $('.page-title').hidden = true;
+  $('.content-wrapper').hidden = true;
   document.body.classList.add('guest-profile');
 }
