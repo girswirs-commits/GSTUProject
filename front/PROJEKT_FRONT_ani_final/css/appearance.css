@@ -177,6 +177,78 @@ body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:
   color: #fff;
 }
 
+.state-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--state-color, #64748b);
+  background: transparent;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+#cards-container .state-label {
+  padding: 0;
+  border: 0;
+}
+
+.state-reserved { --state-color: #a16207; --state-color-dark: #fde047; }
+.state-issued { --state-color: #1d4ed8; --state-color-dark: #93c5fd; }
+.state-overdue { --state-color: #b91c1c; --state-color-dark: #fca5a5; }
+.state-returned { --state-color: #15803d; --state-color-dark: #86efac; }
+.state-cancelled { --state-color: #6b7280; --state-color-dark: #cbd5e1; }
+.state-pending { --state-color: #c2410c; --state-color-dark: #fb923c; }
+.state-approved { --state-color: #0f766e; --state-color-dark: #5eead4; }
+.state-in-progress { --state-color: #7e22ce; --state-color-dark: #d8b4fe; }
+.state-completed { --state-color: #0e7490; --state-color-dark: #67e8f9; }
+.state-failed { --state-color: #991b1b; --state-color-dark: #fecaca; }
+.state-rejected { --state-color: #be123c; --state-color-dark: #fda4af; }
+.state-available { --state-color: #4d7c0f; --state-color-dark: #bef264; }
+.state-repair { --state-color: #a21caf; --state-color-dark: #f0abfc; }
+.state-blacklist { --state-color: #334155; --state-color-dark: #94a3b8; }
+.state-ok { --state-color: #0369a1; --state-color-dark: #7dd3fc; }
+.state-damaged-case { --state-color: #854d0e; --state-color-dark: #facc15; }
+.state-broken { --state-color: #ea580c; --state-color-dark: #fdba74; }
+.state-lost { --state-color: #475569; --state-color-dark: #a5b4fc; }
+.state-active { --state-color: #2563eb; --state-color-dark: #bfdbfe; }
+.state-blocked { --state-color: #7f1d1d; --state-color-dark: #fda4af; }
+.state-maintenance { --state-color: #0284c7; --state-color-dark: #38bdf8; }
+.state-written-off { --state-color: #52525b; --state-color-dark: #d4d4d8; }
+.state-unknown { --state-color: #64748b; --state-color-dark: #cbd5e1; }
+
+body.dark-theme .state-label {
+  color: var(--state-color-dark, var(--state-color, #cbd5e1));
+}
+
+@supports (background-color: color-mix(in srgb, red 20%, white)) {
+  .state-label {
+    background-color: color-mix(in srgb, var(--state-color) 12%, white);
+  }
+
+  #cards-container .state-label {
+    background-color: transparent;
+  }
+
+  body.dark-theme .state-label {
+    background-color: color-mix(in srgb, var(--state-color-dark, var(--state-color)) 20%, #1f1f1f);
+  }
+}
+
+.modal-w .state-label {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.dark-theme .modal-w .state-label {
+  background: transparent;
+}
+
 @media (max-width: 700px) {
   .header-container { gap: 12px; }
   .header-controls { order: 3; flex-basis: 100%; }
@@ -199,6 +271,7 @@ body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:
   #dino-layer { display: none !important; }
 }
 .live-list .card > .actions + button { margin-top: 12px; }
+#admin-results .widget-card > label + button { margin-top: 12px; }
 .live-list .card p { margin: 5px 0; }
 .live-list .card h3 { margin: 4px 0 10px; }
 .profile-card h2.account-email-name { font-size: 16px; }
