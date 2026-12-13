@@ -170,6 +170,78 @@
   color: #666;
 }
 
+.stats-dashboard {
+  display: grid;
+  gap: 16px;
+}
+
+.stats-counters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.stats-metric-card {
+  position: relative;
+  min-width: 0;
+  border-color: #e1e7f0;
+  box-shadow: 0 3px 12px rgba(31, 45, 61, 0.06);
+}
+
+.stats-metric-card::before {
+  position: absolute;
+  inset: 14px auto 14px 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--metric-accent, #1a73e8);
+  content: "";
+}
+
+.stats-metric-card:nth-child(1) { --metric-accent: #1a73e8; }
+.stats-metric-card:nth-child(2) { --metric-accent: #2e8b57; }
+.stats-metric-card:nth-child(3) { --metric-accent: #dc4c4c; }
+.stats-metric-card:nth-child(4) { --metric-accent: #b7791f; }
+
+.stats-metric-card .metric-title { margin: 0; color: #657187; }
+.stats-metric-card .metric-value { color: #202a3a; font-size: 28px; }
+
+.stats-panel {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 3px 12px rgba(31, 45, 61, 0.05);
+}
+
+.stats-panel h3 {
+  margin: 0;
+  padding: 14px 20px;
+  border-bottom: 1px solid #e8edf4;
+  background: #f8fafd;
+  color: #263445;
+  font-size: 16px;
+}
+
+.stats-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #edf0f5;
+  color: #4b5563;
+}
+
+.stats-list li:last-child { border-bottom: 0; }
+.stats-list li:nth-child(even) { background: #fafbfd; }
+
 /* ============ ТАБЛИЦЫ (ОБЩИЕ) ============ */
 .data-table {
   width: 100%;
@@ -368,6 +440,13 @@ body.dark-theme .admin-profile {
   border-color: #333;
 }
 
+body.dark-theme .stats-metric-card { border-color: #333; }
+body.dark-theme .stats-metric-card .metric-value,
+body.dark-theme .stats-panel h3 { color: #e0e6ef; }
+body.dark-theme .stats-panel h3 { background: #252a33; border-bottom-color: #383f4a; }
+body.dark-theme .stats-list li { color: #c9c9c9; border-bottom-color: #333; }
+body.dark-theme .stats-list li:nth-child(even) { background: #242830; }
+
 body.dark-theme .top-row,
 body.dark-theme .data-table th,
 body.dark-theme .data-table td {
@@ -384,4 +463,13 @@ body.dark-theme .metric-desc,
 body.dark-theme .widget-subtitle,
 body.dark-theme .journal-subtitle {
   color: #888;
+}
+
+@media (max-width: 1100px) {
+  .stats-counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  .stats-counters { grid-template-columns: minmax(0, 1fr); }
+  .stats-list li { align-items: flex-start; }
 }
