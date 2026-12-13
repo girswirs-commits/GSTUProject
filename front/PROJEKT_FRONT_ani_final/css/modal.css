@@ -7,7 +7,7 @@
   border-radius: 13px;
   overflow: auto;
   color: #303943;
-  font: 13px Arial, sans-serif;
+  font: 14px Arial, sans-serif;
   background: #fff;
   box-shadow: 0 12px 36px rgba(24, 38, 57, 0.18);
   margin: auto;
@@ -27,7 +27,7 @@
 
 .modal-w .breadcrumb {
   color: #818b98;
-  font-size: 9px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -40,7 +40,7 @@
 
 .modal-w h2 {
   margin: 14px 0 7px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
 }
@@ -141,7 +141,7 @@
   width: 100%;
   margin-top: 7px;
   border-collapse: collapse;
-  font-size: 10px;
+  font-size: 14px;
   line-height: 1.35;
 }
 
@@ -161,7 +161,7 @@
   padding-bottom: 6px;
   color: #77818e;
   background: #f6f7f9;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -179,7 +179,7 @@
   display: inline-block;
   padding: 3px 6px;
   border-radius: 20px;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
@@ -207,7 +207,7 @@
   border: 0;
   color: #3564bd;
   background: transparent;
-  font-size: 10px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -224,7 +224,7 @@
 .modal-w .desc {
   margin: 4px 0 13px;
   color: #687483;
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -247,20 +247,20 @@
   border-radius: 7px;
   background: #fff6df;
   color: #806f43;
-  font-size: 10px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
 .modal-w .warning b {
   display: block;
   margin-bottom: 4px;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .modal-w .picked {
   margin: 11px 0 7px;
   color: #727d8a;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .modal-w .book {
@@ -272,7 +272,7 @@
   border-radius: 5px;
   color: #fff;
   background: #3564bd;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .modal-w .book:hover {
@@ -282,7 +282,7 @@
 .modal-w .msg {
   margin: 8px 0 0;
   color: #727d8a;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 /* Окно бронирования */
@@ -294,7 +294,7 @@
 .modal-w .subtitle {
   margin: 4px 0 0;
   color: #818b98;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -323,7 +323,7 @@
 .modal-w .info-text p {
   margin: 0;
   color: #727d8a;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .modal-w .booking-item-info .status {
@@ -342,7 +342,7 @@
   flex: 1;
   flex-direction: column;
   gap: 6px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -373,7 +373,7 @@
   position: relative;
   height: 24px;
   margin-bottom: 12px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-align: center;
 }
@@ -408,7 +408,7 @@
 .modal-w .day-name {
   padding-bottom: 8px;
   color: #818b98;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .modal-w .cal-day {
@@ -416,7 +416,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .modal-w .cal-day:hover:not(.selected) {
@@ -438,7 +438,7 @@
   justify-content: space-between;
   margin-bottom: 16px;
   color: #3564bd;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -453,7 +453,7 @@
   border-radius: 6px;
   color: #55677d;
   background: #f4f7fb;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .modal-w .checkbox-label {
@@ -461,7 +461,7 @@
   gap: 8px;
   margin-bottom: 16px;
   color: #55677d;
-  font-size: 11px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -476,7 +476,7 @@
   flex: 1;
   padding: 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -536,13 +536,13 @@
 
 .modal-w .method-authors {
   color: #818b98;
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 20px 0;
 }
 
 .modal-w .method-desc {
   color: #303943;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   margin-bottom: 20px;
 }
@@ -580,12 +580,12 @@
 }
 
 .modal-w .download-text strong {
-  font-size: 13px;
+  font-size: 14px;
   color: #3564bd;
 }
 
 .modal-w .download-text span {
-  font-size: 11px;
+  font-size: 14px;
   color: #818b98;
 }
 
@@ -595,7 +595,7 @@
 }
 
 .modal-w .method-note {
-  font-size: 11px;
+  font-size: 14px;
   color: #818b98;
   margin-bottom: 20px;
 }
@@ -668,7 +668,7 @@ div.ban-modal .icon-danger {
 
 div.ban-modal .subtitle {
   margin: 0 0 20px 0;
-  font-size: 13px;
+  font-size: 14px;
   color: #666;
   line-height: 1.4;
 }
@@ -682,7 +682,7 @@ div.ban-modal .reason-box {
 
 div.ban-modal .reason-title {
   color: #d32f2f;
-  font-size: 12px;
+  font-size: 14px;
   margin: 0 0 10px 0;
   font-weight: 600;
 }
@@ -696,11 +696,11 @@ div.ban-modal .reason-item {
 
 div.ban-modal .reason-item span {
   color: #888;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 div.ban-modal .reason-details {
-  font-size: 12px;
+  font-size: 14px;
   color: #d32f2f;
   margin: 0;
   line-height: 1.4;
@@ -715,13 +715,13 @@ div.ban-modal h3 {
 div.ban-modal .ban-steps {
   margin: 0 0 20px 0;
   padding-left: 20px;
-  font-size: 13px;
+  font-size: 14px;
   color: #444;
   line-height: 1.6;
 }
 
 div.ban-modal .footer-text {
-  font-size: 12px;
+  font-size: 14px;
   color: #888;
   margin: 0 0 20px 0;
   padding-top: 15px;
@@ -738,7 +738,7 @@ div.ban-modal .btn {
   flex: 1;
   padding: 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   text-align: center;

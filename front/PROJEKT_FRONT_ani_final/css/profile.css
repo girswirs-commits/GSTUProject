@@ -48,13 +48,13 @@
 .profile-card h2 { margin: 0 0 4px; font-size: 18px; }
 .profile-card p  { margin: 0 0 12px; color: #666; }
 .profile-card hr { border: none; border-top: 1px solid #eee; margin: 16px 0; }
-.ticket-label  { font-size: 12px; color: #888; margin: 0 0 4px; }
+.ticket-label  { font-size: 14px; color: #888; margin: 0 0 4px; }
 .ticket-number { font-weight: 600; margin: 0; }
 
 .help-card { background: #eef2ff; border-color: #dbe6ff; }
 .help-card h3 { margin: 0 0 8px; font-size: 15px; }
-.help-card p  { margin: 0 0 8px; color: #555; font-size: 13px; }
-.help-card a  { color: #4a7dff; font-size: 13px; }
+.help-card p  { margin: 0 0 8px; color: #555; font-size: 14px; }
+.help-card a  { color: #4a7dff; font-size: 14px; }
 
 /* ============ ПРАВАЯ КОЛОНКА ============ */
 .bookings-section h2 { margin: 0 0 16px; font-size: 18px; }
@@ -82,9 +82,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 14px;
 }
-.status { padding: 3px 10px; border-radius: 12px; font-weight: 500; font-size: 12px; }
+.status { padding: 3px 10px; border-radius: 12px; font-weight: 500; font-size: 14px; }
 [data-status="expired"] .status { background: #ffe5e5; color: #d33; }
 [data-status="active"]  .status { background: #e5efff; color: #4a7dff; }
 [data-status="issued"]  .status { background: #e5ffe5; color: #2a2; }
@@ -99,12 +99,12 @@
   flex-shrink: 0;
 }
 .card-middle h3 { margin: 0 0 4px; font-size: 15px; }
-.card-middle p  { margin: 0 0 4px; color: #666; font-size: 13px; }
+.card-middle p  { margin: 0 0 4px; color: #666; font-size: 14px; }
 
 .card-bottom { margin-top: auto; }
 .deadline { margin: 0 0 4px; font-weight: 600; }
 [data-status="expired"] .deadline { color: #d33; }
-.note { margin: 0 0 12px; color: #888; font-size: 12px; }
+.note { margin: 0 0 12px; color: #888; font-size: 14px; }
 .action-btn {
   width: 100%;
   padding: 10px;
@@ -131,7 +131,7 @@
   margin-bottom: 16px;
 }
 .history-header h2 { margin: 0; font-size: 18px; }
-.history-header span { color: #888; font-size: 13px; }
+.history-header span { color: #888; font-size: 14px; }
 
 .history-block table { width: 100%; border-collapse: collapse; }
 .history-block th,
@@ -139,12 +139,12 @@
   text-align: left;
   padding: 12px 8px;
   border-bottom: 1px solid #eee;
-  font-size: 13px;
+  font-size: 14px;
 }
 .history-block th { color: #888; font-weight: 500; }
 .history-block tbody .status { background: #e5ffe5; color: #2a2; }
 
-.disclaimer { color: #aaa; font-size: 12px; margin-top: 12px; }
+.disclaimer { color: #aaa; font-size: 14px; margin-top: 12px; }
 
 body.guest-profile {
   min-height: 100vh;

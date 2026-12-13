@@ -121,7 +121,7 @@ button { font: inherit; cursor: pointer; }
   background: #e8edf5;
   color: #4a5568;
   display: grid; place-items: center;
-  font-size: 13px; font-weight: 600;
+  font-size: 14px; font-weight: 600;
 }
 .profile .avatar-large[src=""] { display: none; }
 .profile:has(.avatar-large[src]:not([src=""])) .avatar-large-fallback { display: none; }
@@ -175,7 +175,7 @@ button { font: inherit; cursor: pointer; }
   padding: 24px;
   color: #888;
   border-top: 1px solid #ddd;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ============ ТЁМНАЯ ТЕМА (общие элементы) ============ */
