@@ -58,6 +58,7 @@
 
 /* ============ ПРАВАЯ КОЛОНКА ============ */
 .bookings-section h2 { margin: 0 0 16px; font-size: 18px; }
+#bookings-list + h2 { margin-top: 32px; }
 
 /* Скоупим сетку, чтобы не конфликтовать с .cards-grid каталога */
 .bookings-section .cards-grid {

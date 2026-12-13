@@ -53,9 +53,8 @@ body.dark-theme .modal-w .cal-day.selected, body.dark-theme .modal-w .book, body
 body.dark-theme .modal-w .cal-day.in-range { background: #283b5c; }
 body.dark-theme .modal-w .btn-confirm:disabled { background: #475a7c; }
 body.dark-theme .theme-switch { background: #1f1f1f; }
-body.dark-theme .search-submit { background: #1a73e8; }
+body.dark-theme .search-submit { background: transparent; }
 
-.search-submit,
 .filters button,
 .book-btn,
 .logout-btn,
@@ -76,11 +75,6 @@ body.dark-theme .search-submit { background: #1a73e8; }
   transition: background-color .2s, border-color .2s;
 }
 
-.search-submit {
-  border-radius: 6px;
-}
-
-.search-submit:hover,
 .filters button:hover:not(:disabled),
 .book-btn:hover:not(:disabled),
 .logout-btn:hover:not(:disabled),
@@ -123,7 +117,6 @@ body.dark-theme .search-submit { background: #1a73e8; }
   color: #fff;
 }
 
-body.dark-theme .search-submit,
 body.dark-theme .filters button,
 body.dark-theme .book-btn,
 body.dark-theme .logout-btn,
@@ -154,7 +147,6 @@ body.dark-theme .modal-w .media-content button[data-delete-document] {
   color: #fff;
 }
 
-body.dark-theme .search-submit:hover,
 body.dark-theme .filters button:hover:not(:disabled),
 body.dark-theme .book-btn:hover:not(:disabled),
 body.dark-theme .logout-btn:hover:not(:disabled),
@@ -206,6 +198,7 @@ body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   #dino-layer { display: none !important; }
 }
+.live-list .card > .actions + button { margin-top: 12px; }
 .live-list .card p { margin: 5px 0; }
 .live-list .card h3 { margin: 4px 0 10px; }
 .profile-card h2.account-email-name { font-size: 16px; }
