@@ -89,6 +89,7 @@ const server = http.createServer(async (req, res) => {
       await route.fulfill({status:302,headers:{location:next}});
     });
     await page.goto(origin+'/index.html');
+    assert.equal(await page.locator('#session-avatar svg').count(),1);
     assert.equal(await page.locator('.banner img').getAttribute('src'),'image/banner.jpg');
     assert.equal(await page.locator('.banner img').evaluate(image=>image.complete&&image.naturalWidth>0),true);
     assert.equal(await page.locator('#catalog-filter button').evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(26, 115, 232)');
