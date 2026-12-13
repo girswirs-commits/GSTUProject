@@ -3,6 +3,7 @@ import {api, query} from './api.js';
 import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup} from './ui.js';
 import {renderRequests} from './requests.js';
 const user = await session(true);
+if (!user) location.replace('/index.html');
 let panel = 'loans', generation = 0;
 const filter = $('#admin-filter'), root = $('#admin-results'), notice = $('#admin-message');
 const statusOptions = () => {

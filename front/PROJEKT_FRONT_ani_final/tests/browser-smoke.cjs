@@ -288,6 +288,7 @@ const server = http.createServer(async (req, res) => {
     await page.goto(origin+'/profile.html');await page.getByRole('button',{name:'Отменить бронь',exact:true}).click();await page.locator('#bookings-list').getByText('Отменено',{exact:true}).waitFor();
     await page.goto(origin+'/admin.html');await page.getByText('Этот раздел доступен только администратору кафедры.',{exact:true}).waitFor();assert.equal(await page.locator('#admin-content').isVisible(),false);
     user=null;
+    await page.goto(origin+'/admin.html');await page.waitForURL('**/index.html');await page.locator('#cards-container .card').first().waitFor();
     await page.goto(origin+'/profile.html');
     await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
     assert.equal(await page.locator('#session-message').isVisible(),true);
