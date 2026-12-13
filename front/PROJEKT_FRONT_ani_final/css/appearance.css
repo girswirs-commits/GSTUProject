@@ -53,7 +53,138 @@ body.dark-theme .modal-w .cal-day.selected, body.dark-theme .modal-w .book, body
 body.dark-theme .modal-w .cal-day.in-range { background: #283b5c; }
 body.dark-theme .modal-w .btn-confirm:disabled { background: #475a7c; }
 body.dark-theme .theme-switch { background: #1f1f1f; }
-body.dark-theme .search-submit { background: transparent; }
+body.dark-theme .search-submit { background: #1a73e8; }
+
+.search-submit,
+.filters button,
+.book-btn,
+.logout-btn,
+.request-form > button,
+#new-request,
+.booking-card > button:not(.btn-danger),
+.actions button:not(.btn-danger),
+#admin-results button:not(.btn-danger),
+.media-content button:not([data-delete-image]):not([data-delete-document]),
+.modal-w form > button,
+.modal-w .book,
+.modal-w .btn-confirm,
+.action-btn,
+.btn-primary {
+  border-color: #1a73e8;
+  background: #1a73e8;
+  color: #fff;
+  transition: background-color .2s, border-color .2s;
+}
+
+.search-submit {
+  border-radius: 6px;
+}
+
+.search-submit:hover,
+.filters button:hover:not(:disabled),
+.book-btn:hover:not(:disabled),
+.logout-btn:hover:not(:disabled),
+.request-form > button:hover:not(:disabled),
+#new-request:hover:not(:disabled),
+.booking-card > button:hover:not(:disabled):not(.btn-danger),
+.actions button:hover:not(:disabled):not(.btn-danger),
+#admin-results button:hover:not(:disabled):not(.btn-danger),
+.media-content button:hover:not(:disabled):not([data-delete-image]):not([data-delete-document]),
+.modal-w form > button:hover:not(:disabled),
+.modal-w .book:hover,
+.modal-w .btn-confirm:hover:not(:disabled),
+.action-btn:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  border-color: #1558b0;
+  background: #1558b0;
+  color: #fff;
+}
+
+.btn-danger,
+.booking-card > button.btn-danger,
+#admin-results button.btn-danger,
+.modal-w .btn-cancel,
+.modal-w .media-content button[data-delete-image],
+.modal-w .media-content button[data-delete-document] {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+  transition: background-color .2s, border-color .2s;
+}
+
+.btn-danger:hover:not(:disabled),
+.booking-card > button.btn-danger:hover:not(:disabled),
+#admin-results button.btn-danger:hover:not(:disabled),
+.modal-w .btn-cancel:hover:not(:disabled),
+.modal-w .media-content button[data-delete-image]:hover:not(:disabled),
+.modal-w .media-content button[data-delete-document]:hover:not(:disabled) {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+body.dark-theme .search-submit,
+body.dark-theme .filters button,
+body.dark-theme .book-btn,
+body.dark-theme .logout-btn,
+body.dark-theme .request-form > button,
+body.dark-theme #new-request,
+body.dark-theme .booking-card > button:not(.btn-danger),
+body.dark-theme .actions button:not(.btn-danger),
+body.dark-theme #admin-results button:not(.btn-danger),
+body.dark-theme .media-content button:not([data-delete-image]):not([data-delete-document]),
+body.dark-theme .modal-w form > button,
+body.dark-theme .modal-w .book,
+body.dark-theme .modal-w .btn-confirm,
+body.dark-theme .action-btn,
+body.dark-theme .btn-primary {
+  border-color: #1a73e8;
+  background: #1a73e8;
+  color: #fff;
+}
+
+body.dark-theme .btn-danger,
+body.dark-theme .booking-card > button.btn-danger,
+body.dark-theme #admin-results button.btn-danger,
+body.dark-theme .modal-w .btn-cancel,
+body.dark-theme .modal-w .media-content button[data-delete-image],
+body.dark-theme .modal-w .media-content button[data-delete-document] {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+
+body.dark-theme .search-submit:hover,
+body.dark-theme .filters button:hover:not(:disabled),
+body.dark-theme .book-btn:hover:not(:disabled),
+body.dark-theme .logout-btn:hover:not(:disabled),
+body.dark-theme .request-form > button:hover:not(:disabled),
+body.dark-theme #new-request:hover:not(:disabled),
+body.dark-theme .booking-card > button:hover:not(:disabled):not(.btn-danger),
+body.dark-theme .actions button:hover:not(:disabled):not(.btn-danger),
+body.dark-theme #admin-results button:hover:not(:disabled):not(.btn-danger),
+body.dark-theme .media-content button:hover:not(:disabled):not([data-delete-image]):not([data-delete-document]),
+body.dark-theme .modal-w form > button:hover:not(:disabled),
+body.dark-theme .modal-w .book:hover,
+body.dark-theme .modal-w .btn-confirm:hover:not(:disabled),
+body.dark-theme .action-btn:hover:not(:disabled),
+body.dark-theme .btn-primary:hover:not(:disabled) {
+  border-color: #1558b0;
+  background: #1558b0;
+  color: #fff;
+}
+
+body.dark-theme .btn-danger:hover:not(:disabled),
+body.dark-theme .booking-card > button.btn-danger:hover:not(:disabled),
+body.dark-theme #admin-results button.btn-danger:hover:not(:disabled),
+body.dark-theme .modal-w .btn-cancel:hover:not(:disabled),
+body.dark-theme .modal-w .media-content button[data-delete-image]:hover:not(:disabled),
+body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:disabled) {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
 @media (max-width: 700px) {
   .header-container { gap: 12px; }
   .header-controls { order: 3; flex-basis: 100%; }

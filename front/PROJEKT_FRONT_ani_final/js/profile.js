@@ -16,7 +16,7 @@ async function bookings() {
     for (const item of items) {
       const card = document.createElement('article'); card.className = 'booking-card card'; card.innerHTML = loanCard(item);
       if (item.status === 'reserved') {
-        const button = document.createElement('button'); setText(button, 'Отменить бронь');
+        const button = document.createElement('button'); button.className = 'btn-danger'; setText(button, 'Отменить бронь');
         const feedback = document.createElement('p'); feedback.setAttribute('role','status');
         button.onclick = () => action(button, feedback, async () => {
           await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await bookings();

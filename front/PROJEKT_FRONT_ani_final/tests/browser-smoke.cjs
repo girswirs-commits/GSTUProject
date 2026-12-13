@@ -91,6 +91,7 @@ const server = http.createServer(async (req, res) => {
     await page.goto(origin+'/index.html');
     assert.equal(await page.locator('.banner img').getAttribute('src'),'image/banner.jpg');
     assert.equal(await page.locator('.banner img').evaluate(image=>image.complete&&image.naturalWidth>0),true);
+    assert.equal(await page.locator('#catalog-filter button').evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(26, 115, 232)');
     const rulesResponse=await page.request.get(origin+'/terms_of_use.pdf');
     assert.equal(rulesResponse.status(),200);
     assert.match(rulesResponse.headers()['content-type'],/application\/pdf/);
@@ -105,6 +106,7 @@ const server = http.createServer(async (req, res) => {
     }
     await page.locator('#themeToggle').click();assert.equal(await page.locator('#themeToggle').getAttribute('aria-pressed'),'true');
     await page.reload();await page.locator('#cards-container .card').first().waitFor();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('dark-theme')),true);
+    assert.equal(await page.locator('#cards-container .book-btn').first().evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(26, 115, 232)');
     await page.screenshot({path:'/tmp/gstu-ui-restored-dark.png',fullPage:true,animations:'disabled'});await page.locator('#themeToggle').click();
     await page.screenshot({path:'/tmp/gstu-ui-restored-catalog.png',fullPage:true,animations:'disabled'});
     assert.equal(await page.locator('#cards-container .card').count(),2);
@@ -115,6 +117,7 @@ const server = http.createServer(async (req, res) => {
     await page.screenshot({path:'/tmp/gstu-ui-restored-detail.png',fullPage:false,animations:'disabled'});
     await page.locator('#book-button').click();
     await page.locator('#booking-form').waitFor();
+    assert.equal(await page.locator('#cancel-booking').evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(220, 38, 38)');
     assert.equal(await page.locator('[name=quantity]').count(),0);
     const rulesLink=page.locator('#agree-rules').locator('xpath=..').getByRole('link');
     assert.equal(await rulesLink.getAttribute('href'),'/terms_of_use.pdf');

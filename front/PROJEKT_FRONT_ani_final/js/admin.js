@@ -47,6 +47,7 @@ function renderLoan(item) {
     card.append(form);
     if (issue) {
       const cancel = document.createElement('button'); setText(cancel, 'Отменить бронь');
+      cancel.className = 'btn-danger';
       cancel.onclick = () => action(cancel, feedback, async () => { await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await load(); }); card.append(cancel);
     }
   }
@@ -60,7 +61,7 @@ function renderUser(item) {
   if (isSelf && !item.is_blocked) {
     form.innerHTML = `<button type="button" disabled title="${escape(t('Нельзя заблокировать собственную учётную запись'))}">${tr('Заблокировать')}</button><p class="form-message" role="status">${tr('Нельзя заблокировать собственную учётную запись')}</p>`;
   } else {
-    form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button>${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
+    form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button class="${item.is_blocked ? 'btn-primary' : 'btn-danger'}">${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
     form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
       await api(`/api/manage/users/${encodeURIComponent(item.id)}/block/`, {method:'POST', body:{is_blocked:!item.is_blocked, blocked_reason:form.elements.blocked_reason?.value || ''}}); await load();
     }); };
