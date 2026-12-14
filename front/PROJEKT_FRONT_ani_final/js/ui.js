@@ -102,17 +102,37 @@ export function options(items) { return items.map(([value,label]) => `<option va
 export const loanStatuses = [['','Все статусы'],['reserved','Ожидает выдачи'],['issued','На руках'],['overdue','Просрочено'],['returned','Возвращено'],['cancelled','Отменено']];
 export const requestStatuses = [['','Все статусы'],['pending','На рассмотрении'],['approved','Одобрено'],['in_progress','В работе'],['completed','Завершено'],['rejected','Отклонено']];
 export const conditions = [['ok','Исправно'],['damaged_case','Повреждён корпус'],['broken','Неисправно'],['lost','Утеряно']];
+const stateClasses = {
+  active: 'active', approved: 'approved', available: 'available', blocked: 'blocked',
+  broken: 'broken', cancelled: 'cancelled', completed: 'completed', damaged_case: 'damaged-case',
+  failed: 'failed', in_progress: 'in-progress', issued: 'issued', lost: 'lost',
+  maintenance: 'maintenance',
+  ok: 'ok', overdue: 'overdue', pending: 'pending', repair: 'repair', rejected: 'rejected',
+  reserved: 'reserved', returned: 'returned', blacklist: 'blacklist', written_off: 'written-off',
+};
+export const stateLabel = (value, label) => {
+  const state = Object.prototype.hasOwnProperty.call(stateClasses, value) ? stateClasses[value] : 'unknown';
+  return `<span class="state-label state-${state}">${label}</span>`;
+};
 export function loanCard(loan) {
-  return `<div class="card-top"><strong>${statusLabel(loan.status,loan.status_display)}</strong><span>№ ${escape(loan.id)}</span></div><h3>${escape(loan.item_name)}</h3><p>${loan.serial_num ? `${tr('Инв. №')} ${escape(loan.serial_num)}` : `${tr('Количество')}: ${escape(loan.quantity)}`}</p><p>${dateMarkup(loan.start_time)} -> ${dateMarkup(loan.due_time)}</p>${loan.user ? `<p>${escape(loan.user.email)} · ${escape(loan.user.group_name)}</p>` : ''}<p>${tr('Выдано')}: ${dateMarkup(loan.actual_issued_at)}<br>${tr('Возвращено')}: ${dateMarkup(loan.returned_at)}</p>`;
+  return `<div class="card-top"><strong>${stateLabel(loan.status,statusLabel(loan.status,loan.status_display))}</strong><span>№ ${escape(loan.id)}</span></div><h3>${escape(loan.item_name)}</h3><p>${loan.serial_num ? `${tr('Инв. №')} ${escape(loan.serial_num)}` : `${tr('Количество')}: ${escape(loan.quantity)}`}</p><p>${dateMarkup(loan.start_time)} -> ${dateMarkup(loan.due_time)}</p>${loan.user ? `<p>${escape(loan.user.email)} · ${escape(loan.user.group_name)}</p>` : ''}<p>${tr('Выдано')}: ${dateMarkup(loan.actual_issued_at)}<br>${tr('Возвращено')}: ${dateMarkup(loan.returned_at)}</p>`;
 }
 
 export function statusLabel(value, fallback = value) {
   const labels = Object.fromEntries([...loanStatuses, ...requestStatuses]);
+  labels.failed = 'Не выполнено';
   return labels[value] ? tr(labels[value]) : escape(fallback);
 }
-export const conditionLabel = item => { const label = Object.fromEntries(conditions)[item.condition]; return label ? tr(label) : escape(item.condition_display || item.condition); };
-export const occupancy = item => {
-  const label = {available:'Свободно',reserved:'Забронировано сейчас',issued:'Выдано на руки',overdue:'Возврат просрочен'}[item.occupancy || item.status];
-  return label ? tr(label) : escape(item.occupancy_display || item.status_display || item.status);
+export const conditionLabel = item => {
+  const label = Object.fromEntries(conditions)[item.condition];
+  return stateLabel(item.condition, label ? tr(label) : escape(item.condition_display || item.condition));
 };
-export const technical = item => { const label = {available:'В эксплуатации',repair:'На ремонте',blacklist:'Списано'}[item.technical_status]; return label ? tr(label) : conditionLabel(item); };
+export const occupancy = item => {
+  const value = item.occupancy || item.status;
+  const label = {available:'Свободно',reserved:'Забронировано сейчас',issued:'Выдано на руки',overdue:'Возврат просрочен'}[value];
+  return stateLabel(value, label ? tr(label) : escape(item.occupancy_display || item.status_display || item.status));
+};
+export const technical = item => {
+  const label = {available:'В эксплуатации',repair:'На ремонте',blacklist:'Списано',maintenance:'На обслуживании',written_off:'Списано'}[item.technical_status];
+  return label ? stateLabel(item.technical_status, tr(label)) : conditionLabel(item);
+};

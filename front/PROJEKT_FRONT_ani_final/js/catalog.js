@@ -33,7 +33,7 @@ export async function load() {
     for (const item of items) {
       const card = document.createElement('article'); card.className = 'card';
       const batch = selectedKind === 'batches';
-      card.innerHTML = `${imageMarkup(item.main_image_url, item.name)}<div class="card-category">${escape(item.category_name)}</div><h4>${escape(item.name)}</h4>${batch ? `<p>${tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity})}</p>` : `<p class="card-desc">${tr('Инв. №')} ${escape(item.serial_num)}<br>${tr('Состояние')}: ${conditionLabel(item)}${item.technical_status ? ` · ${technical(item)}` : ''}</p><p class="status ${item.occupancy === 'available' || item.status === 'available' ? 'green' : 'orange'}">${tr('Занятость')}: ${occupancy(item)}</p>`}<button class="book-btn"><span data-i18n="Забронировать">Забронировать</span></button>`;
+      card.innerHTML = `${imageMarkup(item.main_image_url, item.name)}<div class="card-category">${escape(item.category_name)}</div><h4>${escape(item.name)}</h4>${batch ? `<p>${tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity})}</p>` : `<p class="card-desc">${tr('Инв. №')} ${escape(item.serial_num)}<br>${tr('Состояние')}: ${conditionLabel(item)}${item.technical_status ? ` · ${technical(item)}` : ''}</p><p class="status">${tr('Занятость')}: ${occupancy(item)}</p>`}<button class="book-btn"><span data-i18n="Забронировать">Забронировать</span></button>`;
       $('button', card).dataset.itemId = item.id;
       $('button', card).onclick = () => openItem(item, batch);
       grid.append(card);
