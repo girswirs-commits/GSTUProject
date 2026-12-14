@@ -2,6 +2,8 @@ import {setText} from './i18n.js';
 import {api, query} from './api.js';
 import {$, session, profile, message, showError, loanCard, action} from './ui.js';
 import {requestDialog, renderRequests} from './requests.js';
+$('.page-title').hidden = false;
+$('.content-wrapper').hidden = false;
 const user = await session(true);
 let generation = 0;
 async function bookings() {
@@ -14,7 +16,7 @@ async function bookings() {
     for (const item of items) {
       const card = document.createElement('article'); card.className = 'booking-card card'; card.innerHTML = loanCard(item);
       if (item.status === 'reserved') {
-        const button = document.createElement('button'); setText(button, 'Отменить бронь');
+        const button = document.createElement('button'); button.className = 'btn-danger'; setText(button, 'Отменить бронь');
         const feedback = document.createElement('p'); feedback.setAttribute('role','status');
         button.onclick = () => action(button, feedback, async () => {
           await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await bookings();
@@ -42,4 +44,8 @@ if (user) {
   $('#booking-filter').onsubmit = event => { event.preventDefault(); bookings(); };
   $('#new-request').onclick = () => requestDialog(user, null, requests);
   await Promise.all([bookings(), requests()]);
-} else { $('#booking-filter').hidden = true; $('#new-request').hidden = true; }
+} else {
+  $('.page-title').hidden = true;
+  $('.content-wrapper').hidden = true;
+  document.body.classList.add('guest-profile');
+}

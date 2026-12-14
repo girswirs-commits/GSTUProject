@@ -89,13 +89,18 @@ const server = http.createServer(async (req, res) => {
       await route.fulfill({status:302,headers:{location:next}});
     });
     await page.goto(origin+'/index.html');
+    assert.equal(await page.locator('#session-avatar svg').count(),1);
     assert.equal(await page.locator('.banner img').getAttribute('src'),'image/banner.jpg');
     assert.equal(await page.locator('.banner img').evaluate(image=>image.complete&&image.naturalWidth>0),true);
+    assert.equal(await page.locator('#catalog-filter button').evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(26, 115, 232)');
     const rulesResponse=await page.request.get(origin+'/terms_of_use.pdf');
     assert.equal(rulesResponse.status(),200);
     assert.match(rulesResponse.headers()['content-type'],/application\/pdf/);
     assert.equal((await rulesResponse.body()).subarray(0,5).toString('ascii'),'%PDF-');
     await page.getByText('Найдено: 2',{exact:true}).waitFor();
+    assert.equal(await page.locator('#cards-container .state-issued').count(),1);
+    assert.equal(await page.locator('#cards-container .state-available').count(),1);
+    assert.notEqual(await page.locator('#cards-container .state-issued').evaluate(node=>getComputedStyle(node).color),await page.locator('#cards-container .state-available').evaluate(node=>getComputedStyle(node).color));
     const chooseLanguage=async lang=>{await page.locator('#currentLangBtn').click();await page.locator(`[data-lang="${lang}"]`).click();};
     for(const [lang,button] of [['en','Book'],['be','Забраніраваць'],['fr','Réserver'],['ru','Забронировать']]){
       await chooseLanguage(lang);await page.locator('#cards-container').getByRole('button',{name:button,exact:true}).first().waitFor();
@@ -105,6 +110,7 @@ const server = http.createServer(async (req, res) => {
     }
     await page.locator('#themeToggle').click();assert.equal(await page.locator('#themeToggle').getAttribute('aria-pressed'),'true');
     await page.reload();await page.locator('#cards-container .card').first().waitFor();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('dark-theme')),true);
+    assert.equal(await page.locator('#cards-container .book-btn').first().evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(26, 115, 232)');
     await page.screenshot({path:'/tmp/gstu-ui-restored-dark.png',fullPage:true,animations:'disabled'});await page.locator('#themeToggle').click();
     await page.screenshot({path:'/tmp/gstu-ui-restored-catalog.png',fullPage:true,animations:'disabled'});
     assert.equal(await page.locator('#cards-container .card').count(),2);
@@ -115,9 +121,13 @@ const server = http.createServer(async (req, res) => {
     await page.screenshot({path:'/tmp/gstu-ui-restored-detail.png',fullPage:false,animations:'disabled'});
     await page.locator('#book-button').click();
     await page.locator('#booking-form').waitFor();
+    assert.equal(await page.locator('#cancel-booking').evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(220, 38, 38)');
     assert.equal(await page.locator('[name=quantity]').count(),0);
     const rulesLink=page.locator('#agree-rules').locator('xpath=..').getByRole('link');
-    assert.equal(await rulesLink.getAttribute('href'),'terms_of_use.pdf');
+    assert.equal(await rulesLink.getAttribute('href'),'/terms_of_use.pdf');
+    const linkedRulesResponse=await page.request.get(new URL(await rulesLink.getAttribute('href'),page.url()).href);
+    assert.equal(linkedRulesResponse.status(),200);
+    assert.equal((await linkedRulesResponse.body()).subarray(0,5).toString('ascii'),'%PDF-');
     assert.equal(await rulesLink.getAttribute('target'),'_blank');
     assert.equal(await rulesLink.getAttribute('rel'),'noopener noreferrer');
     await page.evaluate(async()=>{const {selectLanguage}=await import('/js/i18n.js');selectLanguage('en');});
@@ -284,6 +294,16 @@ const server = http.createServer(async (req, res) => {
     assert.equal(JSON.parse(calls.filter(c=>c.endpoint==='/api/bookings/'&&c.method==='POST').at(-1).body).quantity,2);
     await page.goto(origin+'/profile.html');await page.getByRole('button',{name:'Отменить бронь',exact:true}).click();await page.locator('#bookings-list').getByText('Отменено',{exact:true}).waitFor();
     await page.goto(origin+'/admin.html');await page.getByText('Этот раздел доступен только администратору кафедры.',{exact:true}).waitFor();assert.equal(await page.locator('#admin-content').isVisible(),false);
+    user=null;
+    await page.goto(origin+'/admin.html');await page.waitForURL('**/index.html');await page.locator('#cards-container .card').first().waitFor();
+    await page.goto(origin+'/profile.html');
+    await page.getByRole('link',{name:'Войти через Keycloak'}).waitFor();
+    assert.equal(await page.locator('#session-message').isVisible(),true);
+    assert.equal(await page.locator('.page-title').isVisible(),false);
+    assert.equal(await page.locator('.content-wrapper').isVisible(),false);
+    const guestFooter=await page.locator('.footer').boundingBox();
+    assert.ok(Math.abs(guestFooter.y+guestFooter.height-900)<1);
+    assert.ok(guestFooter.width<1280);
     user={id:'admin-id',email:'admin@example.test',role:'admin'};loan.status='reserved';loan.status_display='Ожидает выдачи';
     requests.push({id:4,user_id:'admin-id',title:'Заявка администратора',description:'Собственная заявка',request_type:'new',status:'pending'});
     await page.goto(origin+'/profile.html');
@@ -303,15 +323,15 @@ const server = http.createServer(async (req, res) => {
     await page.getByText('Не удалось определить владельцев заявок. Обновите страницу позже.',{exact:true}).waitFor();
     assert.equal(await page.locator('#requests-list .card').count(),0);
     requests[0].user_id='user-id';
-    await page.goto(origin+'/admin.html');await page.getByRole('button',{name:'Выдать',exact:true}).click();await page.locator('#admin-results').getByText('На руках',{exact:true}).waitFor();await page.getByRole('button',{name:'Принять возврат',exact:true}).click();await page.locator('#admin-results').getByText('Возвращено',{exact:true}).waitFor();
+    await page.goto(origin+'/admin.html');await page.locator('#admin-results .state-reserved').waitFor();await page.getByRole('button',{name:'Выдать',exact:true}).waitFor();assert.equal(await page.locator('#admin-results .card > .actions + button').evaluate(button=>getComputedStyle(button).marginTop),'12px');await page.getByRole('button',{name:'Выдать',exact:true}).click();await page.locator('#admin-results .state-issued').waitFor();await page.getByRole('button',{name:'Принять возврат',exact:true}).click();await page.locator('#admin-results').getByText('Возвращено',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Пользователи',exact:true}).click();await page.locator('[name=blocked_reason]').fill('Просрочка');await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname === '/api/manage/users/'), page.getByRole('button',{name:'Заблокировать',exact:true}).click()]);
-    await page.getByRole('button',{name:'Заявки',exact:true}).click();await page.locator('#admin-results').getByText('№ 3 · Новый прибор',{exact:true}).waitFor();await page.locator('#admin-results [name=status]').selectOption('approved');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByText('Закупка · Одобрено',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Заявки',exact:true}).click();await page.locator('#admin-results .state-pending').waitFor();await page.locator('#admin-results').getByText('№ 3 · Новый прибор',{exact:true}).waitFor();await page.locator('#admin-results [name=status]').selectOption('approved');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.locator('#admin-results .state-approved').waitFor();await page.getByText('Закупка · Одобрено',{exact:true}).waitFor();
     await chooseLanguage('en');await page.getByRole('button',{name:'Save',exact:true}).waitFor();
     await page.locator('#admin-results').getByText('№ 3 · Новый прибор',{exact:true}).waitFor();
     await page.screenshot({path:'/tmp/gstu-ui-restored-admin-en.png',fullPage:true,animations:'disabled'});await chooseLanguage('ru');
     await page.getByRole('button',{name:'Журнал событий',exact:true}).click();await page.getByText('booking.issue',{exact:true}).waitFor();assert.equal(await page.locator('#admin-results script').count(),0);
     await page.getByRole('button',{name:'Статистика',exact:true}).click();await page.getByText('Arduino Uno · 2 броней',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Импорт пользователей',exact:true}).click();await page.getByText('completed',{exact:true}).waitFor();await page.locator('[name=csv_file]').setInputFiles({name:'users.csv',mimeType:'text/csv',buffer:Buffer.from('email,first_name,last_name,role\nstudent@example.test,Иван,Иванов,user')});await page.getByRole('button',{name:'Импортировать',exact:true}).click();await page.getByText('Импорт выполнен',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Импорт пользователей',exact:true}).click();await page.getByText('completed',{exact:true}).waitFor();assert.equal(await page.locator('#admin-results .widget-card > label + button').evaluate(button=>getComputedStyle(button).marginTop),'12px');await page.locator('[name=csv_file]').setInputFiles({name:'users.csv',mimeType:'text/csv',buffer:Buffer.from('email,first_name,last_name,role\nstudent@example.test,Иван,Иванов,user')});await page.getByRole('button',{name:'Импортировать',exact:true}).click();await page.getByText('Импорт выполнен',{exact:true}).waitFor();
     await page.goto(origin+'/index.html');await page.locator('#cards-container button').first().click();await page.locator('input[accept="image/jpeg,image/png,image/webp"]').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from('fixture')});await page.getByRole('button',{name:'Загрузить фото',exact:true}).click();await page.getByText('Основное фото',{exact:true}).waitFor();
     page.on('dialog',d=>d.accept());await page.getByRole('button',{name:'Удалить фото',exact:true}).click();await page.getByText('Фотографий пока нет.',{exact:true}).waitFor();
     await page.locator('input[accept="application/pdf"]').setInputFiles({name:'doc.pdf',mimeType:'application/pdf',buffer:Buffer.from('fixture')});await page.getByRole('button',{name:'Загрузить PDF',exact:true}).click();await page.getByRole('link',{name:'Инструкция',exact:true}).waitFor();await page.getByRole('button',{name:'Удалить PDF',exact:true}).click();await page.getByText('Документов пока нет.',{exact:true}).waitFor();

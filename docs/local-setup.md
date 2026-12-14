@@ -217,6 +217,7 @@ Keycloak для проверки восстановления очереди. Н
 | Docker недоступен | Запущен Docker Desktop/daemon, `docker version` показывает Server |
 | Порт занят | Создать новое окружение с другими портами |
 | Liquibase/setup завершились с ошибкой | Логи сервиса, доступ БД, порядок подготовки и начальная роль admin |
+| Liquibase: `password authentication failed for user "postgres"` | `.env` не соответствует уже инициализированному PostgreSQL volume. Не меняйте пароль в `.env` подключённой БД и не удаляйте volume. Для чистого стенда создайте отдельный env и Compose project с новыми портами: `py -3 scripts/init_env.py --output .env.demo-current --web-port 8001 --keycloak-port 8081 --project-name gstu-demo-current` (Windows) или `python3 scripts/init_env.py ...` (Linux), затем `docker compose --env-file .env.demo-current up -d --build --wait --wait-timeout 300`. Старый project и его данные останутся нетронутыми. |
 | Invalid redirect_uri | Совпадают localhost, порт APP_ORIGIN и callback `/oidc/callback/` |
 | invalid_client после изменения .env | Секреты существующего realm не меняются простым редактированием файла |
 | Фото не открывается по старой ссылке | Обновить карточку: подписанная ссылка имеет срок действия |

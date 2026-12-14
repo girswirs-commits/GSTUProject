@@ -1,8 +1,9 @@
 import {tr, t, setText} from './i18n.js';
 import {api, query} from './api.js';
-import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup} from './ui.js';
+import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup, stateLabel} from './ui.js';
 import {renderRequests} from './requests.js';
 const user = await session(true);
+if (!user) location.replace('/index.html');
 let panel = 'loans', generation = 0;
 const filter = $('#admin-filter'), root = $('#admin-results'), notice = $('#admin-message');
 const statusOptions = () => {
@@ -46,6 +47,7 @@ function renderLoan(item) {
     card.append(form);
     if (issue) {
       const cancel = document.createElement('button'); setText(cancel, 'Отменить бронь');
+      cancel.className = 'btn-danger';
       cancel.onclick = () => action(cancel, feedback, async () => { await api(`/api/bookings/${item.id}/cancel/`, {method:'POST'}); await load(); }); card.append(cancel);
     }
   }
@@ -53,13 +55,13 @@ function renderLoan(item) {
 }
 function renderUser(item) {
   const card = document.createElement('article'); card.className = 'card';
-  card.innerHTML = `<h3>${escape(item.email)}</h3><p>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${tr(item.role==='admin'?'Администратор':'Пользователь')}</p><p>${tr(item.is_blocked ? 'Заблокирован' : 'Активен')} ${escape(item.blocked_reason || '')}</p>`;
+  card.innerHTML = `<h3>${escape(item.email)}</h3><p>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${tr(item.role==='admin'?'Администратор':'Пользователь')}</p><p>${stateLabel(item.is_blocked ? 'blocked' : 'active',tr(item.is_blocked ? 'Заблокирован' : 'Активен'))} ${escape(item.blocked_reason || '')}</p>`;
   const form = document.createElement('form'); form.className = 'actions';
   const isSelf = user && (String(item.id) === String(user.id) || (item.email && user.email && item.email.toLowerCase() === user.email.toLowerCase()));
   if (isSelf && !item.is_blocked) {
     form.innerHTML = `<button type="button" disabled title="${escape(t('Нельзя заблокировать собственную учётную запись'))}">${tr('Заблокировать')}</button><p class="form-message" role="status">${tr('Нельзя заблокировать собственную учётную запись')}</p>`;
   } else {
-    form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button>${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
+    form.innerHTML = `${item.is_blocked ? '' : '<label><span data-i18n="Причина блокировки">Причина блокировки</span><input name="blocked_reason" required></label>'}<button class="${item.is_blocked ? 'btn-primary' : 'btn-danger'}">${tr(item.is_blocked ? 'Разблокировать' : 'Заблокировать')}</button><p class="form-message" role="status"></p>`;
     form.onsubmit = event => { event.preventDefault(); action($('button', form), $('.form-message', form), async () => {
       await api(`/api/manage/users/${encodeURIComponent(item.id)}/block/`, {method:'POST', body:{is_blocked:!item.is_blocked, blocked_reason:form.elements.blocked_reason?.value || ''}}); await load();
     }); };
@@ -99,7 +101,7 @@ const eventStatus = status => {
     rejected: 'Отклонено',
     failed: 'Не выполнено',
   };
-  return map[status] ? tr(map[status]) : escape(status);
+  return stateLabel(status, map[status] ? tr(map[status]) : escape(status));
 };
 
 const eventTarget = event => {
@@ -171,7 +173,14 @@ function renderSync(jobs) {
 }
 function renderStats(data) {
   const labels = {total_bookings:'Всего броней',active_bookings:'Активные брони',overdue_bookings:'Просроченные брони',total_equipment:'Приборы'};
-  root.innerHTML = `<div class="cards-grid">${Object.entries(labels).map(([key,label]) => `<article class="card"><h3>${tr(label)}</h3><strong>${data.counters?.[key] == null ? tr('Нет данных') : escape(data.counters[key])}</strong></article>`).join('')}</div><div class="widget-card"><h3><span data-i18n="Топ оборудования за текущий месяц">Топ оборудования за текущий месяц</span></h3><ol>${(data.top_equipment || []).map(item => `<li>${escape(item.name)} · ${escape(item.count)} ${tr('броней')}</li>`).join('') || '<li><span data-i18n="Бронирований пока нет">Бронирований пока нет</span></li>'}</ol></div><div class="widget-card"><h3><span data-i18n="Бронирования по группам">Бронирования по группам</span></h3><ul>${(data.groups || []).map(item => `<li>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${escape(item.total_bookings)}</li>`).join('') || '<li><span data-i18n="Данных пока нет">Данных пока нет</span></li>'}</ul></div>`;
+  const counters = Object.entries(labels).map(([key, label]) => `<article class="metric-card stats-metric-card"><h3 class="metric-title">${tr(label)}</h3><strong class="metric-value">${data.counters?.[key] == null ? tr('Нет данных') : escape(data.counters[key])}</strong></article>`).join('');
+  const topEquipment = (data.top_equipment || []).map(item => `<li>${escape(item.name)} · ${escape(item.count)} ${tr('броней')}</li>`).join('') || '<li><span data-i18n="Бронирований пока нет">Бронирований пока нет</span></li>';
+  const groups = (data.groups || []).map(item => `<li>${item.group_name ? escape(item.group_name) : tr('Без группы')} · ${escape(item.total_bookings)}</li>`).join('') || '<li><span data-i18n="Данных пока нет">Данных пока нет</span></li>';
+  root.innerHTML = `<div class="stats-dashboard">
+    <section class="widget-card stats-panel"><h3><span data-i18n="Топ оборудования за текущий месяц">Топ оборудования за текущий месяц</span></h3><ol class="stats-list">${topEquipment}</ol></section>
+    <div class="stats-counters">${counters}</div>
+    <section class="widget-card stats-panel"><h3><span data-i18n="Бронирования по группам">Бронирования по группам</span></h3><ul class="stats-list">${groups}</ul></section>
+  </div>`;
 }
 if (isAdmin(user)) {
   $('#admin-content').hidden = false; profile(user); statusOptions();
