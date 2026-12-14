@@ -1,31 +1,73 @@
 import {tr, t, setText} from './i18n.js';
 import {api, query} from './api.js';
-import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, conditions, dateMarkup, stateLabel} from './ui.js';
+import {$, escape, session, isAdmin, profile, message, showError, loanCard, action, options, loanStatuses, requestStatuses, requestTypes, equipmentStatuses, adminEquipmentStatuses, conditions, dateMarkup, stateLabel, conditionLabel, occupancy, technical, dialog, readForm, renderMultiFilter} from './ui.js';
 import {renderRequests} from './requests.js';
 const user = await session(true);
 if (!user) location.replace('/index.html');
-let panel = 'loans', generation = 0;
+let panel = 'loans', generation = 0, categoriesCache = null;
 const filter = $('#admin-filter'), root = $('#admin-results'), notice = $('#admin-message');
+const eventActionOptions = [
+  ['created', 'Создание брони'],
+  ['issue', 'Выдача на руки'],
+  ['return', 'Приёмка возврата'],
+  ['cancel', 'Отмена брони'],
+  ['auto_cancel', 'Автоотмена'],
+  ['overdue', 'Просрочено'],
+  ['block', 'Блокировка'],
+  ['unblock', 'Разблокировка'],
+  ['request_created', 'Создание заявки'],
+  ['request_status', 'Смена статуса заявки'],
+  ['equipment_created', 'Добавление прибора'],
+  ['equipment_updated', 'Изменение прибора'],
+  ['equipment_deleted', 'Удаление прибора'],
+];
 const statusOptions = () => {
-  filter.elements.status.innerHTML = options(panel === 'loans' ? loanStatuses : panel === 'requests' ? requestStatuses : panel === 'users' ? [['','Все пользователи'],['true','Заблокированные'],['false','Активные']] : [['','Все события']]);
-  filter.elements.status.parentElement.hidden = ['events','statistics','sync-jobs'].includes(panel);
-  filter.elements.search.parentElement.hidden = ['requests','statistics','sync-jobs'].includes(panel);
-  filter.hidden = ['statistics','sync-jobs'].includes(panel);
+  const statusWrap = $('#admin-status-wrap'), statusBox = $('#admin-status-filter'), statusLabelEl = $('#admin-status-label');
+  const typeWrap = $('#admin-type-wrap'), typeBox = $('#admin-type-filter'), userWrap = $('#admin-user-status-wrap');
+  statusWrap.hidden = ['users', 'statistics', 'sync-jobs'].includes(panel);
+  typeWrap.hidden = panel !== 'requests';
+  userWrap.hidden = panel !== 'users';
+  filter.elements.search.parentElement.hidden = ['requests', 'statistics', 'sync-jobs'].includes(panel);
+  filter.hidden = ['statistics', 'sync-jobs'].includes(panel);
+  if (panel === 'loans') {
+    setText(statusLabelEl, 'Статус');
+    renderMultiFilter(statusBox, {name: 'status', emptyLabel: 'Все статусы', items: loanStatuses.slice(1)});
+  } else if (panel === 'requests') {
+    setText(statusLabelEl, 'Статус');
+    renderMultiFilter(statusBox, {name: 'status', emptyLabel: 'Все статусы', items: requestStatuses.slice(1)});
+    renderMultiFilter(typeBox, {name: 'request_type', emptyLabel: 'Все типы', items: requestTypes});
+  } else if (panel === 'equipment') {
+    setText(statusLabelEl, 'Статус');
+    renderMultiFilter(statusBox, {name: 'status', emptyLabel: 'Все статусы', items: equipmentStatuses});
+  } else if (panel === 'events') {
+    setText(statusLabelEl, 'Действие');
+    renderMultiFilter(statusBox, {name: 'action', emptyLabel: 'Все события', items: eventActionOptions});
+  } else {
+    statusBox.replaceChildren();
+  }
+  if (panel !== 'requests') typeBox.replaceChildren();
 };
+async function loadCategories() {
+  if (!categoriesCache) categoriesCache = await api('/api/categories/');
+  return categoriesCache;
+}
 async function load() {
   const current = ++generation, currentPanel = panel;
   root.className = 'live-list'; root.replaceChildren(); message(notice, 'Загрузка…');
-  const values = Object.fromEntries(new FormData(filter));
-  if (panel === 'users') { values.is_blocked = values.status; delete values.status; }
-  if (panel === 'events') delete values.status;
+  const values = readForm(filter);
+  if (panel !== 'users') delete values.is_blocked;
+  if (panel !== 'requests') delete values.request_type;
   if (panel === 'requests') delete values.search;
-  const path = panel === 'requests' ? '/api/requests/' : `/api/manage/${panel === 'statistics' ? 'stats' : panel === 'sync-jobs' ? 'users/sync-jobs' : panel}/`;
+  if (panel !== 'events') delete values.action;
+  if (['events', 'users', 'statistics', 'sync-jobs'].includes(panel)) delete values.status;
+  const path = panel === 'requests' ? '/api/requests/' : panel === 'equipment' ? '/api/equipment/' : `/api/manage/${panel === 'statistics' ? 'stats' : panel === 'sync-jobs' ? 'users/sync-jobs' : panel}/`;
   try {
     const data = await api(`${path}?${query(values)}`);
     if (current !== generation) return;
     message(notice);
     if (currentPanel === 'sync-jobs') renderSync(data);
     else if (currentPanel === 'requests') renderRequests(root, data, true, load);
+    else if (currentPanel === 'equipment') renderEquipment(data);
     else if (currentPanel === 'statistics') renderStats(data);
     else if (currentPanel === 'events') renderEvents(data);
     else if (!data.length) message(notice, 'Записей по выбранным условиям нет.');
@@ -68,6 +110,81 @@ function renderUser(item) {
   }
   card.append(form); root.append(card);
 }
+async function openEquipmentForm(item = null) {
+  const modal = dialog(item ? 'Редактировать оборудование' : 'Добавить оборудование', '<p id="eq-form-loading" role="status"><span data-i18n="Загрузка…">Загрузка…</span></p><div id="eq-form-host"></div>');
+  const loading = $('#eq-form-loading', modal), host = $('#eq-form-host', modal);
+  try {
+    const categories = await loadCategories();
+    if (!modal.open || !host.isConnected) return;
+    message(loading);
+    const catOpts = categories.map(c => `<option value="${escape(c.id)}">${escape(c.name)}</option>`).join('');
+    host.innerHTML = `<form id="equipment-crud-form">
+      <label><span data-i18n="Наименование">Наименование</span><input name="name" maxlength="255" required></label>
+      <label><span data-i18n="Инв. №">Инв. №</span><input name="serial_num" maxlength="255" required></label>
+      <label><span data-i18n="Категория">Категория</span><select name="category_id" required><option value="" data-i18n="Выберите категорию">Выберите категорию</option>${catOpts}</select></label>
+      <label><span data-i18n="Технический статус">Технический статус</span><select name="status">${options(adminEquipmentStatuses)}</select></label>
+      <label><span data-i18n="Состояние">Состояние</span><select name="condition">${options(conditions)}</select></label>
+      <button type="submit"><span data-i18n="${item ? 'Сохранить' : 'Добавить'}">${item ? 'Сохранить' : 'Добавить'}</span></button>
+      <p class="form-message" role="status"></p>
+    </form>`;
+    const form = $('#equipment-crud-form', host), feedback = $('.form-message', form);
+    if (item) {
+      form.elements.name.value = item.name || '';
+      form.elements.serial_num.value = item.serial_num || '';
+      form.elements.category_id.value = String(item.category_id || '');
+      form.elements.status.value = item.technical_status || (['available', 'repair', 'blacklist'].includes(item.status) ? item.status : 'available');
+      form.elements.condition.value = item.condition || 'ok';
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      action($('button[type="submit"]', form), feedback, async () => {
+        const name = form.elements.name.value.trim();
+        const serial_num = form.elements.serial_num.value.trim();
+        const category_id = Number(form.elements.category_id.value);
+        if (!name || name.length > 255) throw new Error('Введите наименование длиной до 255 символов.');
+        if (!serial_num || serial_num.length > 255) throw new Error('Введите инвентарный номер длиной до 255 символов.');
+        if (!Number.isInteger(category_id) || category_id < 1) throw new Error('Выберите категорию.');
+        const body = {
+          name,
+          serial_num,
+          category_id,
+          status: form.elements.status.value,
+          condition: form.elements.condition.value,
+        };
+        if (item) await api(`/api/manage/equipment/${item.id}/`, {method: 'PATCH', body});
+        else await api('/api/manage/equipment/', {method: 'POST', body});
+        modal.close();
+        await load();
+      });
+    };
+  } catch (error) { showError(loading, error); }
+}
+function renderEquipment(items) {
+  const toolbar = document.createElement('div'); toolbar.className = 'actions';
+  const addBtn = document.createElement('button'); addBtn.type = 'button'; addBtn.className = 'btn-primary'; setText(addBtn, 'Добавить оборудование');
+  addBtn.onclick = () => openEquipmentForm(null);
+  toolbar.append(addBtn); root.append(toolbar);
+  if (!items.length) { message(notice, 'Записей по выбранным условиям нет.'); return; }
+  for (const item of items) {
+    const card = document.createElement('article'); card.className = 'card';
+    card.innerHTML = `<div class="card-top"><strong>${technical(item)} · ${occupancy(item)}</strong><span>№ ${escape(item.id)}</span></div><h3>${escape(item.name)}</h3><p>${escape(item.category_name)} · ${tr('Инв. №')} ${escape(item.serial_num)}</p><p>${tr('Состояние')}: ${conditionLabel(item)}</p>`;
+    const actions = document.createElement('div'); actions.className = 'actions';
+    const feedback = document.createElement('p'); feedback.setAttribute('role', 'status');
+    const editBtn = document.createElement('button'); editBtn.type = 'button'; setText(editBtn, 'Редактировать');
+    editBtn.onclick = () => openEquipmentForm(item);
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'btn-danger'; setText(delBtn, 'Удалить');
+    delBtn.onclick = () => {
+      if (!confirm(t('Удалить прибор «{name}» ({serial})?', {name: item.name, serial: item.serial_num}))) return;
+      action(delBtn, feedback, async () => {
+        await api(`/api/manage/equipment/${item.id}/`, {method: 'DELETE'});
+        await load();
+      });
+    };
+    actions.append(editBtn, delBtn);
+    card.append(actions, feedback);
+    root.append(card);
+  }
+}
 const eventAction = action => {
   const map = {
     created: 'Создание брони',
@@ -80,6 +197,9 @@ const eventAction = action => {
     unblock: 'Разблокировка',
     request_created: 'Создание заявки',
     request_status: 'Смена статуса заявки',
+    equipment_created: 'Добавление прибора',
+    equipment_updated: 'Изменение прибора',
+    equipment_deleted: 'Удаление прибора',
   };
   return map[action] ? tr(map[action]) : escape(action);
 };
@@ -100,6 +220,10 @@ const eventStatus = status => {
     completed: 'Завершено',
     rejected: 'Отклонено',
     failed: 'Не выполнено',
+    available: 'В эксплуатации',
+    repair: 'На ремонте',
+    blacklist: 'Списано',
+    deleted: 'Удалено',
   };
   return stateLabel(status, map[status] ? tr(map[status]) : escape(status));
 };
@@ -146,7 +270,11 @@ const eventDetails = details => {
 
 function renderEvents(events) {
   if (!events.length) { message(notice, 'Событий пока нет.'); return; }
-  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${event.actor?.email || event.actor?.id ? escape(event.actor.email || event.actor.id) : tr('Система')}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  const eventItem = event => {
+    if (!event.item_name && !event.serial_num) return '—';
+    return event.serial_num ? `${escape(event.item_name || '')} (${escape(event.serial_num)})` : escape(event.item_name);
+  };
+  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Группа">Группа</span></th><th><span data-i18n="Предмет">Предмет</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${event.actor?.email || event.actor?.id ? escape(event.actor.email || event.actor.id) : tr('Система')}</td><td>${event.group_name ? escape(event.group_name) : '—'}</td><td>${eventItem(event)}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function renderSync(jobs) {
   const form = document.createElement('form'); form.className = 'widget-card';

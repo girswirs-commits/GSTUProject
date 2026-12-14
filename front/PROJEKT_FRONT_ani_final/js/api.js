@@ -1,7 +1,7 @@
 // Сессия хранится в HttpOnly cookie. CSRF запрашивается перед каждой записью,
 // чтобы смена сессии в другой вкладке не оставляла устаревший токен.
 export class ApiError extends Error {
-  constructor(message, status, loginUrl) { super(message); this.status = status; this.loginUrl = loginUrl; }
+  constructor(message, status, loginUrl, data = null) { super(message); this.status = status; this.loginUrl = loginUrl; this.data = data; }
 }
 export function loginURL(serverURL) {
   // Повторный вход должен сбросить просроченное подтверждение OIDC на сервере.
@@ -35,10 +35,18 @@ export async function api(path, {method = 'GET', body, signal, cache} = {}) {
     throw new ApiError('Нет соединения с сервером. Проверьте подключение и повторите действие.', 0);
   }
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
-  if (!response.ok) { const error = new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status, response.status === 401 ? data?.login_url : undefined); error.serverMessage = Boolean(data?.detail || data?.error || data?.errors); throw error; }
+  if (!response.ok) { const error = new ApiError(data?.detail || (Array.isArray(data?.errors) ? data.errors.join('\n') : '') || data?.error || `Сервер вернул ошибку ${response.status}.`, response.status, response.status === 401 ? data?.login_url : undefined, data); error.serverMessage = Boolean(data?.detail || data?.error || data?.errors); throw error; }
   if (data === null) throw new ApiError('Сервер вернул неожиданный ответ. Повторите позже.', response.status);
   return data;
 }
 export function query(values) {
-  return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== '' && v != null)).toString();
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(values)) {
+    if (Array.isArray(v)) {
+      for (const item of v) if (item !== '' && item != null) params.append(k, String(item));
+    } else if (v !== '' && v != null) {
+      params.append(k, String(v));
+    }
+  }
+  return params.toString();
 }

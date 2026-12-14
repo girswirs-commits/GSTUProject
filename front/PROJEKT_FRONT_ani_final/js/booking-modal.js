@@ -64,7 +64,7 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
   $('#date-start',form).onclick=()=>{selecting='start';$('.cal-day:not(:disabled)',form)?.focus();};
   $('#date-end',form).onclick=()=>{selecting='end';$('.cal-day:not(:disabled)',form)?.focus();};
   form.oninput=update;
-  function showBlocked(account) {
+  function showBlocked(account, overdueLoans = []) {
     accountBlocked=true;pending=true;form.classList.add('booking-blocked');message(notice);update();
     $('#close-booking',modal).focus({preventScroll:true});
     playBlockedDinoAnimation(modal,()=>{
@@ -74,7 +74,23 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
       const reason=document.createElement('p');
       if(account.blocked_reason)reason.textContent=account.blocked_reason;
       else setText(reason,'Обратитесь на кафедру');
-      notice.append(reason);update();
+      notice.append(reason);
+      if(Array.isArray(overdueLoans)&&overdueLoans.length){
+        const list=document.createElement('ul');
+        list.className='blocked-overdue-list';
+        for(const loan of overdueLoans){
+          const li=document.createElement('li');
+          const title=document.createElement('strong');
+          title.textContent=loan.serial_num ? `${loan.item_name} (${loan.serial_num})` : String(loan.item_name || '');
+          const meta=document.createElement('div');
+          const due=loan.due_time ? new Date(loan.due_time).toLocaleString(currentLanguage()) : '';
+          setText(meta,'Бронь № {id} · вернуть до {due} · просрочено: {days} дн.',{id:loan.booking_id,due,days:loan.overdue_days});
+          li.append(title,meta);
+          list.append(li);
+        }
+        notice.append(list);
+      }
+      update();
     });
   }
   form.onsubmit=async event=>{
@@ -94,6 +110,10 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
       if(!modal.open && form.isConnected && document.activeElement===document.body)onClosed();
     }catch(error){
       if(!form.isConnected || !modal.open)return;
+      if(error.data?.code==='USER_BLOCKED'){
+        showBlocked({is_blocked:true,blocked_reason:error.data.blocked_reason,blocked_at:error.data.blocked_at},error.data.overdue_loans||[]);
+        return;
+      }
       if([400,403].includes(error.status)){
         try{
           const account=await api('/api/auth/me/',{cache:'no-store'});

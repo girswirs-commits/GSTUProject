@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const source = await readFile(new URL('../js/api.js', import.meta.url), 'utf8');
-const {api, ApiError, loginURL} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const {api, ApiError, loginURL, query} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 test('запись получает CSRF и отправляет cookie, JSON; DELETE допускает пустой 204', async () => {
   const calls = [];
   globalThis.fetch = async (url, options) => {
@@ -65,4 +65,15 @@ test('проверка блокировки явно обходит HTTP-кеш 
     return Response.json({is_blocked:true,blocked_reason:'Причина API'});
   };
   assert.equal((await api('/api/auth/me/',{cache:'no-store'})).is_blocked,true);
+});
+
+test('query сериализует массивы и пропускает пустые значения, а ApiError сохраняет data', async () => {
+  assert.equal(query({category_id: ['1', '2'], status: ['available', ''], search: ''}), 'category_id=1&category_id=2&status=available');
+  globalThis.fetch = async (url) => url.endsWith('/csrf/')
+    ? Response.json({csrf_token:'csrf-test'})
+    : Response.json({detail:'Заблокирован', code:'USER_BLOCKED', overdue_loans:[{booking_id:5}]}, {status:400});
+  await assert.rejects(
+    api('/api/bookings/', {method:'POST', body:{equipment_id:1}}),
+    e => e instanceof ApiError && e.status === 400 && e.data?.code === 'USER_BLOCKED' && e.data.overdue_loans.length === 1
+  );
 });

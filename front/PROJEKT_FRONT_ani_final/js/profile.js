@@ -1,16 +1,21 @@
 import {setText} from './i18n.js';
 import {api, query} from './api.js';
-import {$, session, profile, message, showError, loanCard, action} from './ui.js';
+import {$, session, profile, message, showError, loanCard, action, readForm, renderMultiFilter} from './ui.js';
 import {requestDialog, renderRequests} from './requests.js';
 $('.page-title').hidden = false;
 $('.content-wrapper').hidden = false;
 const user = await session(true);
 let generation = 0;
+renderMultiFilter($('#booking-status-filter'), {
+  name: 'status',
+  emptyLabel: 'Все',
+  items: [['reserved','Ожидают выдачи'],['issued','На руках'],['overdue','Просрочены'],['returned','Возвращены'],['cancelled','Отменены']],
+});
 async function bookings() {
   const current = ++generation, notice = $('#bookings-message'), root = $('#bookings-list');
   root.replaceChildren(); message(notice, 'Загрузка броней…');
   try {
-    const items = await api(`/api/bookings/my/?${query(Object.fromEntries(new FormData($('#booking-filter'))))}`);
+    const items = await api(`/api/bookings/my/?${query(readForm($('#booking-filter')))}`);
     if (current !== generation) return;
     message(notice, items.length ? '' : 'Бронирований пока нет. Выберите предмет в каталоге.');
     for (const item of items) {

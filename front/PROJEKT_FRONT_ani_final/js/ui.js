@@ -99,8 +99,44 @@ export function profile(user) {
   $('#profile-card').innerHTML = `<span class="avatar-large-fallback" aria-hidden="true">${escape(initials(user))}</span><h2 class="${user.first_name || user.last_name ? '' : 'account-email-name'}">${escape([user.first_name, user.last_name].filter(Boolean).join(' ') || user.email)}</h2><p>${escape(user.email)}</p><p>${tr(isAdmin(user) ? 'Администратор' : 'Пользователь')} · ${user.group_name ? escape(user.group_name) : tr('Группа не указана')}</p>${user.is_blocked ? `<p class="notice error">${tr('Бронирование заблокировано')}: ${user.blocked_reason ? escape(user.blocked_reason) : tr('Обратитесь на кафедру')}</p>` : ''}`;
 }
 export function options(items) { return items.map(([value,label]) => `<option value="${escape(value)}" data-i18n="${escape(label)}">${escape(label)}</option>`).join(''); }
+export function readForm(form) {
+  const data = new FormData(form), out = {};
+  for (const [key, value] of data.entries()) {
+    if (Object.prototype.hasOwnProperty.call(out, key)) {
+      if (Array.isArray(out[key])) out[key].push(value); else out[key] = [out[key], value];
+    } else out[key] = value;
+  }
+  return out;
+}
+let multiFilterBound = false;
+export function renderMultiFilter(container, {name, emptyLabel, items, rawLabels = false}) {
+  if (!multiFilterBound) {
+    multiFilterBound = true;
+    document.addEventListener('click', event => {
+      document.querySelectorAll('details.multi-filter[open]').forEach(el => { if (!el.contains(event.target)) el.open = false; });
+    });
+  }
+  const previous = new Set([...container.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value));
+  container.innerHTML = `<details class="multi-filter"><summary class="multi-filter-summary"></summary><div class="multi-filter-menu">${items.map(([value, label]) => `<label class="multi-filter-option"><input type="checkbox" name="${escape(name)}" value="${escape(value)}"${previous.has(String(value)) ? ' checked' : ''}><span>${rawLabels ? escape(label) : tr(label)}</span></label>`).join('')}</div></details>`;
+  const details = $('.multi-filter', container), summary = $('.multi-filter-summary', details);
+  const updateSummary = () => {
+    const checked = [...details.querySelectorAll('input:checked')];
+    if (!checked.length) setText(summary, emptyLabel);
+    else if (checked.length === 1) {
+      const label = items.find(([v]) => String(v) === checked[0].value)?.[1] ?? checked[0].value;
+      if (rawLabels) rawText(summary, label); else setText(summary, label);
+    } else setText(summary, 'Выбрано: {count}', {count: checked.length});
+  };
+  details.onchange = updateSummary;
+  document.addEventListener('languagechange', () => { if (details.isConnected) updateSummary(); });
+  updateSummary();
+  return details;
+}
 export const loanStatuses = [['','Все статусы'],['reserved','Ожидает выдачи'],['issued','На руках'],['overdue','Просрочено'],['returned','Возвращено'],['cancelled','Отменено']];
 export const requestStatuses = [['','Все статусы'],['pending','На рассмотрении'],['approved','Одобрено'],['in_progress','В работе'],['completed','Завершено'],['rejected','Отклонено']];
+export const requestTypes = [['new','Закупка'],['repair','Ремонт']];
+export const equipmentStatuses = [['available','Свободно'],['reserved','Забронировано'],['issued','Выдано'],['repair','Ремонт'],['blacklist','Списано']];
+export const adminEquipmentStatuses = [['available','В эксплуатации'],['repair','На ремонте'],['blacklist','Списано']];
 export const conditions = [['ok','Исправно'],['damaged_case','Повреждён корпус'],['broken','Неисправно'],['lost','Утеряно']];
 const stateClasses = {
   active: 'active', approved: 'approved', available: 'available', blocked: 'blocked',
