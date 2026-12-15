@@ -14,7 +14,7 @@
   "verifyEmail": false,
   "bruteForceProtected": true,
   "passwordPolicy": "length(12) and notUsername(undefined)",
-  "accessTokenLifespan": 300,
+  "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 36000,
   "ssoSessionMaxLifespan": 36000,
   "roles": {

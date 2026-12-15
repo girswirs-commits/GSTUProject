@@ -199,7 +199,7 @@ APSCHEDULER_DATETIME_FORMAT = "N j, Y, f:s a"
 APSCHEDULER_RUN_NOW_TIMEOUT = 25
 
 # Периодическое подтверждение полномочий через OIDC, включая Django admin.
-OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 300
+OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 900
 OIDC_EXEMPT_URLS = ['/health/', '/accounts/login/', '/accounts/logout/', '/admin/logout/', '/admin/login/']
 SESSION_COOKIE_AGE = 36000
 APP_ORIGIN = os.environ.get('APP_ORIGIN', 'http://localhost:8000').rstrip('/')

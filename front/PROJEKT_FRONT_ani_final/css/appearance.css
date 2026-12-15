@@ -193,8 +193,11 @@ body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:
 }
 
 #cards-container .state-label {
+  display: inline;
   padding: 0;
   border: 0;
+  vertical-align: baseline;
+  line-height: inherit;
 }
 
 .state-reserved { --state-color: #a16207; --state-color-dark: #fde047; }
@@ -240,9 +243,12 @@ body.dark-theme .state-label {
 }
 
 .modal-w .state-label {
+  display: inline;
   padding: 0;
   border: 0;
   background: transparent;
+  vertical-align: baseline;
+  line-height: inherit;
 }
 
 body.dark-theme .modal-w .state-label {
@@ -279,3 +285,87 @@ body.dark-theme .modal-w .state-label {
 .admin-layout .bookings-section { min-width: 0; }
 .card h3, .card h4 { overflow-wrap: anywhere; }
 .modal-w .date-inputs input[readonly] { cursor: pointer; }
+
+.filter-field { display: flex; flex-direction: column; gap: 5px; position: relative; min-width: 190px; }
+.filter-label { font-size: inherit; font-weight: inherit; }
+.multi-filter { position: relative; }
+.multi-filter-summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid #bfc9d7;
+  border-radius: 6px;
+  padding: 9px 30px 9px 12px;
+  background: #fff;
+  color: #222;
+  min-width: 190px;
+  position: relative;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.multi-filter-summary::-webkit-details-marker { display: none; }
+.multi-filter-summary::after {
+  content: '▾';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.multi-filter[open] .multi-filter-summary::after { content: '▴'; }
+.multi-filter-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  min-width: 100%;
+  max-height: 240px;
+  overflow-y: auto;
+  z-index: 40;
+  background: #fff;
+  border: 1px solid #bfc9d7;
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.multi-filter-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.multi-filter-option:hover { background: #f1f5f9; }
+.multi-filter-option input[type="checkbox"] { width: auto; min-width: 0; margin: 0; padding: 0; }
+
+body.dark-theme .multi-filter-summary,
+body.dark-theme .multi-filter-menu {
+  background: #20252d;
+  color: #eee;
+  border-color: #4e5b6b;
+}
+body.dark-theme .multi-filter-option:hover { background: #2d3440; }
+
+.instances-block { margin-top: 20px; border-top: 1px solid #ddd; padding-top: 16px; }
+body.dark-theme .instances-block { border-top-color: #3a4454; }
+.instances-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.instances-table tr.instance-active { background: rgba(26, 115, 232, 0.08); }
+.instance-picked { font-weight: 600; color: #1a73e8; white-space: nowrap; }
+body.dark-theme .instance-picked { color: #93c5fd; }
+.instance-select-btn { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+
+.blocked-overdue-list { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.blocked-overdue-list li { line-height: 1.4; }
+
+.state-deleted { --state-color: #991b1b; --state-color-dark: #fca5a5; }
+
+@media (max-width: 700px) {
+  .filter-field, .multi-filter, .multi-filter-summary { width: 100%; min-width: 0; }
+}
