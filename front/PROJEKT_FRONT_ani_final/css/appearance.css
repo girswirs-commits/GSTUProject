@@ -193,8 +193,11 @@ body.dark-theme .modal-w .media-content button[data-delete-document]:hover:not(:
 }
 
 #cards-container .state-label {
+  display: inline;
   padding: 0;
   border: 0;
+  vertical-align: baseline;
+  line-height: inherit;
 }
 
 .state-reserved { --state-color: #a16207; --state-color-dark: #fde047; }
@@ -240,9 +243,12 @@ body.dark-theme .state-label {
 }
 
 .modal-w .state-label {
+  display: inline;
   padding: 0;
   border: 0;
   background: transparent;
+  vertical-align: baseline;
+  line-height: inherit;
 }
 
 body.dark-theme .modal-w .state-label {
@@ -281,7 +287,7 @@ body.dark-theme .modal-w .state-label {
 .modal-w .date-inputs input[readonly] { cursor: pointer; }
 
 .filter-field { display: flex; flex-direction: column; gap: 5px; position: relative; min-width: 190px; }
-.filter-label { font-size: 14px; font-weight: 500; }
+.filter-label { font-size: inherit; font-weight: inherit; }
 .multi-filter { position: relative; }
 .multi-filter-summary {
   list-style: none;

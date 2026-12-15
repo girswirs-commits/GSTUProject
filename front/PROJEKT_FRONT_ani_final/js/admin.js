@@ -28,6 +28,9 @@ const statusOptions = () => {
   typeWrap.hidden = panel !== 'requests';
   userWrap.hidden = panel !== 'users';
   filter.elements.search.parentElement.hidden = ['requests', 'statistics', 'sync-jobs'].includes(panel);
+  const searchPlaceholder = panel === 'equipment' ? 'Название, инв. №' : panel === 'users' ? 'Email или группа' : 'Email, группа, предмет';
+  filter.elements.search.dataset.i18nPlaceholder = searchPlaceholder;
+  filter.elements.search.placeholder = t(searchPlaceholder);
   filter.hidden = ['statistics', 'sync-jobs'].includes(panel);
   if (panel === 'loans') {
     setText(statusLabelEl, 'Статус');

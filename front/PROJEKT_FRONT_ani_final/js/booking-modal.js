@@ -1,5 +1,5 @@
 import {api} from './api.js';
-import {$, escape, imageMarkup, message, showError, closeOnBackdrop} from './ui.js';
+import {$, escape, imageMarkup, message, showError, closeOnBackdrop, isBookable} from './ui.js';
 import {tr, t, setText, currentLanguage, translatePage} from './i18n.js';
 import {playDinoAnimation, playBlockedDinoAnimation, stopDinoAnimation} from './dino-animation.js';
 let releaseBooking = () => {};
@@ -12,7 +12,7 @@ export function openBooking(item, batch, user, onChange, onClosed = () => {}) {
   let limit = user?.role === 'admin' ? 14 : 3;
   let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), pending = true, selecting = 'start';
   let accountBlocked = false, verificationFailed = false;
-  const blocked = (!batch && ['repair','blacklist','maintenance','written_off'].includes(item.technical_status || item.status));
+  const blocked = (!batch && !isBookable(item));
   modal.innerHTML = `<header><h1 id="booking-dialog-title">${tr('Бронирование')}</h1><p class="subtitle">${tr('Выберите период')}</p><button class="close" id="close-booking" type="button" data-i18n-label="Закрыть">×</button></header>
   <div class="booking-item-info">${imageMarkup(item.main_image_url, item.name, 'booking-img')}<div class="info-text"><h2>${escape(item.name)}</h2><p>${batch ? tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity}) : `${tr('Инв. №')} ${escape(item.serial_num)}`}</p></div></div>
   <form id="booking-form"><div class="date-inputs"><label>${tr('Дата получения')}<input id="date-start" type="text" readonly data-i18n-placeholder="Выберите дату"><input name="start_time" type="hidden"></label><label>${tr('Дата возврата')}<input id="date-end" type="text" readonly data-i18n-placeholder="Выберите дату"><input name="due_time" type="hidden"></label></div>

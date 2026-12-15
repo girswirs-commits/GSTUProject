@@ -15,6 +15,7 @@ function offerLogin(error) {
   const href = loginURL(error.loginUrl);
   $('#login-link').href = href; $('#login-link').hidden = false;
   $('#logout').hidden = true; $('#admin-link').hidden = true;
+  if ($('#profile-link')) $('#profile-link').hidden = true;
   setText($('#session-label'), 'Требуется вход');
   return href;
 }
@@ -52,6 +53,7 @@ export async function session(required = false) {
     rawText($('#session-label'), user.first_name || user.email);
     $('#session-label').title=user.email; $('#session-avatar').textContent=initials(user);
     $('#admin-link').hidden = !isAdmin(user); $('#logout').hidden = false;
+    if ($('#profile-link')) $('#profile-link').hidden = false;
     $('#logout').onclick = async () => {
       await action($('#logout'), $('#session-message'), async () => {
         const result = await api('/api/auth/logout/', {method:'POST'});
@@ -63,6 +65,7 @@ export async function session(required = false) {
   } catch (error) {
     setText($('#session-label'),error.status === 401 ? 'Гость' : 'Вход не проверен');
     $('#login-link').hidden = false;
+    if ($('#profile-link')) $('#profile-link').hidden = true;
     if (error.status === 401) offerLogin(error);
     if (required || error.status !== 401) showError($('#session-message'), error);
     return null;
@@ -163,7 +166,17 @@ export const conditionLabel = item => {
   const label = Object.fromEntries(conditions)[item.condition];
   return stateLabel(item.condition, label ? tr(label) : escape(item.condition_display || item.condition));
 };
+export const isBookable = item => {
+  const tech = item.technical_status || (['repair', 'blacklist', 'maintenance', 'written_off'].includes(item.status) ? item.status : 'available');
+  if (['repair', 'blacklist', 'maintenance', 'written_off'].includes(tech)) return false;
+  if (item.condition && item.condition !== 'ok') return false;
+  return true;
+};
 export const occupancy = item => {
+  if (!isBookable(item)) {
+    const state = item.technical_status && item.technical_status !== 'available' ? item.technical_status : 'blacklist';
+    return stateLabel(state, tr('Недоступно'));
+  }
   const value = item.occupancy || item.status;
   const label = {available:'Свободно',reserved:'Забронировано сейчас',issued:'Выдано на руки',overdue:'Возврат просрочен'}[value];
   return stateLabel(value, label ? tr(label) : escape(item.occupancy_display || item.status_display || item.status));

@@ -265,5 +265,12 @@ export const translations = {
   "Введите описание длиной до 2000 символов.": ["Введите описание длиной до 2000 символов.", "Enter a description up to 2000 characters.", "Увядзіце апісанне да 2000 сімвалаў.", "Saisissez une description de 2000 caractères maximum."],
   "Введите название предмета длиной до 255 символов.": ["Введите название предмета длиной до 255 символов.", "Enter an item name up to 255 characters.", "Увядзіце назву прадмета да 255 сімвалаў.", "Saisissez un nom de 255 caractères maximum."],
   "Введите наименование длиной до 255 символов.": ["Введите наименование длиной до 255 символов.", "Enter a name up to 255 characters.", "Увядзіце назву да 255 сімвалаў.", "Saisissez un nom de 255 caractères maximum."],
-  "Введите инвентарный номер длиной до 255 символов.": ["Введите инвентарный номер длиной до 255 символов.", "Enter an inventory number up to 255 characters.", "Увядзіце інвентарны нумар да 255 сімвалаў.", "Saisissez un numéro d’inventaire de 255 caractères maximum."]
+  "Введите инвентарный номер длиной до 255 символов.": ["Введите инвентарный номер длиной до 255 символов.", "Enter an inventory number up to 255 characters.", "Увядзіце інвентарны нумар да 255 сімвалаў.", "Saisissez un numéro d’inventaire de 255 caractères maximum."],
+  "Недоступно": ["Недоступно", "Unavailable", "Недаступна", "Indisponible"],
+  "Подробнее": ["Подробнее", "Details", "Падрабязней", "Détails"],
+  "Недоступно для бронирования": ["Недоступно для бронирования", "Unavailable for booking", "Недаступна для браніравання", "Indisponible à la réservation"],
+  "Email или группа": ["Email или группа", "Email or group", "Email або група", "Email ou groupe"],
+  "Название, инв. №": ["Название, инв. №", "Name, inv. no.", "Назва, інв. №", "Nom, n° d’inv."],
+  "Черновик заявки восстановлен.": ["Черновик заявки восстановлен.", "Request draft restored.", "Чарнавік заяўкі адноўлены.", "Brouillon de demande restauré."],
+  "Черновик сохранён и восстановится после входа.": ["Черновик сохранён и восстановится после входа.", "Draft saved and will be restored after sign-in.", "Чарнавік захаваны і адновіцца пасля ўваходу.", "Le brouillon est enregistré et sera restauré après connexion."]
 };

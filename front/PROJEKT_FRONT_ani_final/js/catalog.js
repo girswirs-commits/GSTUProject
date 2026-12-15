@@ -1,9 +1,9 @@
 import {tr, setText, translatePage} from './i18n.js';
 import {openBooking} from './booking-modal.js';
 import {api, query} from './api.js';
-import {$, escape, session, message, showError, imageMarkup, dialog, dateMarkup, occupancy, technical, conditionLabel, readForm, renderMultiFilter, equipmentStatuses} from './ui.js';
+import {$, escape, session, message, showError, imageMarkup, dialog, dateMarkup, occupancy, technical, conditionLabel, isBookable, readForm, renderMultiFilter, equipmentStatuses} from './ui.js';
 import {mountMedia} from './media.js';
-import {requestDialog} from './requests.js';
+import {requestDialog, restoreRequestDraft} from './requests.js';
 let kind = 'equipment', generation = 0;
 const user = await session();
 const filter = $('#catalog-filter'), grid = $('#cards-container'), notice = $('#catalog-message');
@@ -39,7 +39,8 @@ export async function load() {
       const card = document.createElement('article'); card.className = 'card';
       const batch = selectedKind === 'batches';
       const instancesHint = !batch && item.instances_count > 1 ? `<br>${tr('Экземпляров: {available} из {total}', {available: item.available_instances_count ?? 0, total: item.instances_count})}` : '';
-      card.innerHTML = `${imageMarkup(item.main_image_url, item.name)}<div class="card-category">${escape(item.category_name)}</div><h4>${escape(item.name)}</h4>${batch ? `<p>${tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity})}</p>` : `<p class="card-desc">${tr('Инв. №')} ${escape(item.serial_num)}${instancesHint}<br>${tr('Состояние')}: ${conditionLabel(item)}${item.technical_status ? ` · ${technical(item)}` : ''}</p><p class="status">${tr('Занятость')}: ${occupancy(item)}</p>`}<button class="book-btn"><span data-i18n="Забронировать">Забронировать</span></button>`;
+      const cardBookable = batch ? item.available_quantity > 0 : (item.available_instances_count > 0 || isBookable(item));
+      card.innerHTML = `${imageMarkup(item.main_image_url, item.name)}<div class="card-category">${escape(item.category_name)}</div><h4>${escape(item.name)}</h4>${batch ? `<p>${tr('Доступно {available} из {total}',{available:item.available_quantity,total:item.total_quantity})}</p>` : `<p class="card-desc">${tr('Инв. №')} ${escape(item.serial_num)}${instancesHint}<br>${tr('Состояние')}: ${conditionLabel(item)}${item.technical_status ? ` · ${technical(item)}` : ''}</p><p class="status">${tr('Занятость')}: ${occupancy(item)}</p>`}<button class="book-btn"><span data-i18n="${cardBookable ? 'Забронировать' : 'Подробнее'}">${cardBookable ? 'Забронировать' : 'Подробнее'}</span></button>`;
       $('button', card).dataset.itemId = item.id;
       $('button', card).onclick = () => openItem(item, batch);
       grid.append(card);
@@ -65,11 +66,15 @@ async function openItem(item, batch) {
         $('#item-intervals', area).innerHTML = (cur.reserved_intervals || []).map(i=>`<li>${dateMarkup(i.start_time)} -> ${dateMarkup(i.due_time)}</li>`).join('') || `<li>${tr('Запланированных броней нет')}</li>`;
         $('#item-picked', area).innerHTML = `${tr('Инв. №')} ${escape(cur.serial_num)}`;
       }
+      const bookBtn = $('#book-button', area);
+      const canBook = batch ? item.available_quantity > 0 : isBookable(cur);
+      bookBtn.disabled = !canBook;
+      setText(bookBtn, canBook ? 'Забронировать' : 'Недоступно для бронирования');
       if (instances.length) {
         const tbody = $('#item-instances-body', area);
         tbody.innerHTML = instances.map(inst => {
           const isCurrent = inst.id === selected.id;
-          const canSelect = inst.technical_status === 'available' || !inst.technical_status;
+          const canSelect = isBookable(inst);
           const statusHtml = inst.technical_status && inst.technical_status !== 'available' ? technical(inst) : occupancy(inst);
           const actionCell = isCurrent
             ? `<span class="instance-picked">${tr('Выбран ✓')}</span>`
@@ -102,3 +107,4 @@ async function openItem(item, batch) {
   } catch(error){showError(notice,error);}
 }
 await load();
+restoreRequestDraft(user);

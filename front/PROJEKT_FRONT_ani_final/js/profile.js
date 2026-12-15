@@ -1,7 +1,7 @@
 import {setText} from './i18n.js';
 import {api, query} from './api.js';
 import {$, session, profile, message, showError, loanCard, action, readForm, renderMultiFilter} from './ui.js';
-import {requestDialog, renderRequests} from './requests.js';
+import {requestDialog, renderRequests, restoreRequestDraft} from './requests.js';
 $('.page-title').hidden = false;
 $('.content-wrapper').hidden = false;
 const user = await session(true);
@@ -49,6 +49,7 @@ if (user) {
   $('#booking-filter').onsubmit = event => { event.preventDefault(); bookings(); };
   $('#new-request').onclick = () => requestDialog(user, null, requests);
   await Promise.all([bookings(), requests()]);
+  restoreRequestDraft(user, requests);
 } else {
   $('.page-title').hidden = true;
   $('.content-wrapper').hidden = true;
