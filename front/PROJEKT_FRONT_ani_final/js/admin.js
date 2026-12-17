@@ -131,13 +131,28 @@ async function openEquipmentForm(item = null) {
       <p class="form-message" role="status"></p>
     </form>`;
     const form = $('#equipment-crud-form', host), feedback = $('.form-message', form);
+    const allowedConditionsByStatus = {
+      available: ['ok'],
+      repair: ['broken', 'damaged_case'],
+      blacklist: ['broken', 'lost', 'damaged_case'],
+    };
+    const syncConditions = (preferred = null) => {
+      const allowed = allowedConditionsByStatus[form.elements.status.value] || ['ok'];
+      const current = preferred || form.elements.condition.value;
+      const filtered = conditions.filter(([val]) => allowed.includes(val));
+      form.elements.condition.innerHTML = options(filtered);
+      form.elements.condition.value = allowed.includes(current) ? current : allowed[0];
+    };
     if (item) {
       form.elements.name.value = item.name || '';
       form.elements.serial_num.value = item.serial_num || '';
       form.elements.category_id.value = String(item.category_id || '');
       form.elements.status.value = item.technical_status || (['available', 'repair', 'blacklist'].includes(item.status) ? item.status : 'available');
-      form.elements.condition.value = item.condition || 'ok';
+      syncConditions(item.condition || 'ok');
+    } else {
+      syncConditions('ok');
     }
+    form.elements.status.onchange = () => syncConditions();
     form.onsubmit = event => {
       event.preventDefault();
       action($('button[type="submit"]', form), feedback, async () => {
