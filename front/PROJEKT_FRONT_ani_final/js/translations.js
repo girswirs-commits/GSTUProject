@@ -272,5 +272,6 @@ export const translations = {
   "Email или группа": ["Email или группа", "Email or group", "Email або група", "Email ou groupe"],
   "Название, инв. №": ["Название, инв. №", "Name, inv. no.", "Назва, інв. №", "Nom, n° d’inv."],
   "Черновик заявки восстановлен.": ["Черновик заявки восстановлен.", "Request draft restored.", "Чарнавік заяўкі адноўлены.", "Brouillon de demande restauré."],
-  "Черновик сохранён и восстановится после входа.": ["Черновик сохранён и восстановится после входа.", "Draft saved and will be restored after sign-in.", "Чарнавік захаваны і адновіцца пасля ўваходу.", "Le brouillon est enregistré et sera restauré après connexion."]
+  "Черновик сохранён и восстановится после входа.": ["Черновик сохранён и восстановится после входа.", "Draft saved and will be restored after sign-in.", "Чарнавік захаваны і адновіцца пасля ўваходу.", "Le brouillon est enregistré et sera restauré après connexion."],
+  "Прибор № {id}": ["Прибор № {id}", "Device #{id}", "Прыбор № {id}", "Appareil n° {id}"]
 };

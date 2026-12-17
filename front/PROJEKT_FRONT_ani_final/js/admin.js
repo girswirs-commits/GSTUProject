@@ -249,6 +249,9 @@ const eventStatus = status => {
 const eventTarget = event => {
   if (event.loan_id) return tr('Бронь № {id}', {id: event.loan_id});
   if (event.request_id) return tr('Заявка № {id}', {id: event.request_id});
+  if (event.action?.startsWith('equipment_') && event.details?.equipment_id) {
+    return tr('Прибор № {id}', {id: event.details.equipment_id});
+  }
   if (event.target_user?.email) {
     const fullName = [event.target_user.first_name, event.target_user.last_name].filter(Boolean).join(' ');
     const display = fullName ? `${fullName} (${event.target_user.email})` : event.target_user.email;
@@ -267,7 +270,32 @@ const eventChange = event => {
   return `${prev} → ${next}`;
 };
 
-const eventDetails = details => {
+const conditionText = value => {
+  const label = Object.fromEntries(conditions)[value];
+  return label ? stateLabel(value, tr(label)) : escape(String(value ?? '—'));
+};
+
+const formatEquipmentChanges = changes => {
+  if (!changes || typeof changes !== 'object') return [];
+  const fieldLabels = {
+    name: 'Наименование',
+    serial_num: 'Инв. №',
+    category_id: 'Категория',
+    status: 'Статус',
+    condition: 'Состояние',
+  };
+  const lines = [];
+  for (const [field, pair] of Object.entries(changes)) {
+    if (!Array.isArray(pair) || pair.length !== 2) continue;
+    const [oldVal, newVal] = pair;
+    const label = fieldLabels[field] ? tr(fieldLabels[field]) : escape(field);
+    const fmt = v => field === 'status' ? eventStatus(v) : field === 'condition' ? conditionText(v) : field === 'category_id' ? `#${escape(v)}` : escape(String(v ?? '—'));
+    lines.push(`${label}: ${fmt(oldVal)} → ${fmt(newVal)}`);
+  }
+  return lines;
+};
+
+const eventDetails = (details, actionName = '') => {
   if (!details || typeof details !== 'object') {
     return details ? escape(String(details)) : '—';
   }
@@ -278,8 +306,17 @@ const eventDetails = details => {
   if (details.comment) {
     parts.push(`${tr('Комментарий')}: ${escape(details.comment)}`);
   }
+  if (details.changes && typeof details.changes === 'object') {
+    parts.push(...formatEquipmentChanges(details.changes));
+  }
+  const hiddenKeys = new Set(['reason', 'comment', 'changes']);
+  if (actionName.startsWith('equipment_')) {
+    hiddenKeys.add('name');
+    hiddenKeys.add('serial_num');
+    hiddenKeys.add('equipment_id');
+  }
   for (const [key, value] of Object.entries(details)) {
-    if (key !== 'reason' && key !== 'comment' && value !== null && value !== undefined && value !== '') {
+    if (!hiddenKeys.has(key) && value !== null && value !== undefined && value !== '') {
       parts.push(`${escape(key)}: ${escape(typeof value === 'object' ? JSON.stringify(value) : String(value))}`);
     }
   }
@@ -292,7 +329,7 @@ function renderEvents(events) {
     if (!event.item_name && !event.serial_num) return '—';
     return event.serial_num ? `${escape(event.item_name || '')} (${escape(event.serial_num)})` : escape(event.item_name);
   };
-  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Группа">Группа</span></th><th><span data-i18n="Предмет">Предмет</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${event.actor?.email || event.actor?.id ? escape(event.actor.email || event.actor.id) : tr('Система')}</td><td>${event.group_name ? escape(event.group_name) : '—'}</td><td>${eventItem(event)}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  root.innerHTML = `<div class="table-wrap"><table><thead><tr><th><span data-i18n="Время">Время</span></th><th><span data-i18n="Действие">Действие</span></th><th><span data-i18n="Исполнитель">Исполнитель</span></th><th><span data-i18n="Группа">Группа</span></th><th><span data-i18n="Предмет">Предмет</span></th><th><span data-i18n="Объект">Объект</span></th><th><span data-i18n="Изменение">Изменение</span></th><th><span data-i18n="Детали">Детали</span></th></tr></thead><tbody>${events.map(event => `<tr><td>${dateMarkup(event.created_at)}</td><td>${eventAction(event.action)}</td><td>${event.actor?.email || event.actor?.id ? escape(event.actor.email || event.actor.id) : tr('Система')}</td><td>${event.group_name ? escape(event.group_name) : '—'}</td><td>${eventItem(event)}</td><td>${eventTarget(event)}</td><td>${eventChange(event)}</td><td>${eventDetails(event.details, event.action)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function renderSync(jobs) {
   const form = document.createElement('form'); form.className = 'widget-card';
