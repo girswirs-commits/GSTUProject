@@ -114,10 +114,31 @@ class BackendTasksTests(TestCase):
         })
         self.assertEqual(bad_status.status_code, 400)
 
+        bad_combo_repair_ok = self.post('/api/manage/equipment/', {
+            'name': 'Осциллограф 3',
+            'serial_num': 'OSC-003',
+            'category_id': self.cat1.pk,
+            'status': 'repair',
+            'condition': 'ok',
+        })
+        self.assertEqual(bad_combo_repair_ok.status_code, 400)
+
+        bad_combo_avail_broken = self.post('/api/manage/equipment/', {
+            'name': 'Осциллограф 4',
+            'serial_num': 'OSC-004',
+            'category_id': self.cat1.pk,
+            'status': 'available',
+            'condition': 'broken',
+        })
+        self.assertEqual(bad_combo_avail_broken.status_code, 400)
+
         updated = self.patch(f'/api/manage/equipment/{eq_id}/', {'status': 'repair', 'condition': 'broken'})
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()['equipment']['status'], 'repair')
         self.assertTrue(AuditEvent.objects.filter(action='equipment_updated', new_status='repair').exists())
+
+        bad_patch_combo = self.patch(f'/api/manage/equipment/{eq_id}/', {'status': 'available'})
+        self.assertEqual(bad_patch_combo.status_code, 400)
 
         deleted = self.client.delete(f'/api/manage/equipment/{eq_id}/')
         self.assertEqual(deleted.status_code, 200)

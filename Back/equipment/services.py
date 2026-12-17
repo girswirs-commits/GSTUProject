@@ -50,9 +50,28 @@ def resolve_request(pk, *, actor, status, comment=None):
     return req
 
 
+ALLOWED_STATUS_CONDITIONS = {
+    'available': {'ok'},
+    'repair': {'damaged_case', 'broken'},
+    'blacklist': {'damaged_case', 'broken', 'lost'},
+}
+
+
+def _validate_status_condition(status, condition):
+    allowed = ALLOWED_STATUS_CONDITIONS.get(status)
+    if allowed is not None and condition not in allowed:
+        raise ValidationError(
+            'Несовместимое сочетание статуса и состояния прибора: '
+            'для «В эксплуатации» допустимо только «Исправно», '
+            'для «На ремонте» — «Неисправно» или «Повреждён корпус», '
+            'для «Списано» — «Неисправно», «Повреждён корпус» или «Утеряно».'
+        )
+
+
 @transaction.atomic
 def create_equipment(*, actor, category_id, name, serial_num, status='available', condition='ok'):
     require_admin(actor)
+    _validate_status_condition(status, condition)
     if not Category.objects.filter(pk=category_id).exists():
         raise ValidationError('Категория не найдена.')
     if Equipment.objects.filter(serial_num=serial_num).exists():
@@ -83,6 +102,10 @@ def update_equipment(pk, *, actor, **fields):
         raise ValidationError('Категория не найдена.')
     if 'serial_num' in fields and Equipment.objects.filter(serial_num=fields['serial_num']).exclude(pk=pk).exists():
         raise ValidationError('Инвентарный номер уже существует.')
+
+    next_status = fields.get('status', eq.status)
+    next_condition = fields.get('condition', eq.condition)
+    _validate_status_condition(next_status, next_condition)
 
     previous_status = eq.status
     changes = {}
